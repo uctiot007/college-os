@@ -1,0 +1,10 @@
+venv/
+.env
+api/
+credentials.json
+token.json
+backend/token.json
+backend/*.db
+*.db
+node_modules/
+.next/

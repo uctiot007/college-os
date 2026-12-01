@@ -1,0 +1,86 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-dot: var(--font-dot);
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
+}
+
+:root {
+  --bg-primary: #09090b;
+  --bg-surface: #121215;
+  --border-hairline: rgba(255, 255, 255, 0.12);
+  --text-primary: #ffffff;
+  --text-muted: #8e8e93;
+  --nothing-red: #d71921;
+}
+
+body {
+  background-color: var(--bg-primary);
+  color: var(--text-primary);
+  font-family: var(--font-sans), system-ui, sans-serif;
+  overflow-x: hidden;
+}
+
+/* Subtle Nothing OS micro dot-matrix canvas */
+.dot-matrix-bg {
+  background-color: #09090b;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.085) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+
+.dot-matrix-surface {
+  background-color: rgba(18, 18, 21, 0.88);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.font-dot {
+  font-family: var(--font-dot), monospace;
+  letter-spacing: 0.06em;
+}
+
+.font-mono-tech {
+  font-family: var(--font-mono), monospace;
+}
+
+/* Custom slim dark scrollbars */
+.slim-scroll::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+
+.slim-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.slim-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 9999px;
+}
+
+.slim-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.28);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@keyframes pulse-crimson {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(215, 25, 33, 0.65);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(215, 25, 33, 0);
+  }
+}
+
+.pulse-crimson {
+  animation: pulse-crimson 2s infinite;
+}

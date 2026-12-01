@@ -1,0 +1,79 @@
+from datetime import date
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy.orm import Session
+
+from database import get_db
+from models import CourseNote, Event, Hobby, Reminder
+from routers.hobbies import _serialize_hobby
+from schemas import CourseNoteOut, EventOut, ReminderOut
+from services.google_auth import get_auth_status
+from services.google_sync import (
+    clear_google_cache,
+    get_assignments,
+    get_college_emails,
+    get_courses,
+)
+
+router = APIRouter(prefix="/api", tags=["dashboard"])
+
+
+@router.get("/dashboard")
+def get_dashboard(refresh: bool = Query(False), db: Session = Depends(get_db)):
+    today_str = date.today().isoformat()
+    auth = get_auth_status()
+
+    events = db.query(Event).order_by(Event.date.asc(), Event.time.asc()).all()
+    reminders = (
+        db.query(Reminder)
+        .order_by(Reminder.completed.asc(), Reminder.date.asc(), Reminder.time.asc())
+        .all()
+    )
+    hobbies = db.query(Hobby).order_by(Hobby.status.asc(), Hobby.streak.desc()).all()
+    course_notes = db.query(CourseNote).all()
+
+    courses_res = get_courses(force_refresh=refresh)
+    assignments_res = get_assignments(force_refresh=refresh)
+    emails_res = get_college_emails(force_refresh=refresh)
+
+    today_reminders = [
+        ReminderOut.model_validate(r).model_dump()
+        for r in reminders
+        if r.date == today_str
+    ]
+
+    assignments = assignments_res.get("assignments", [])
+    courses = courses_res.get("courses", [])
+    emails = emails_res.get("emails", [])
+    pending_assignments = [a for a in assignments if not a.get("is_submitted")]
+
+    return {
+        "today": today_str,
+        "auth": auth,
+        "events": [EventOut.model_validate(e).model_dump() for e in events],
+        "reminders": [ReminderOut.model_validate(r).model_dump() for r in reminders],
+        "today_reminders": today_reminders,
+        "hobbies": [_serialize_hobby(h).model_dump() for h in hobbies],
+        "courses": courses,
+        "course_notes": [CourseNoteOut.model_validate(n).model_dump() for n in course_notes],
+        "assignments": assignments,
+        "earliest_assignment": assignments_res.get("earliest_upcoming"),
+        "emails": emails,
+        "counts": {
+            "courses": len(courses),
+            "pending_assignments": len(pending_assignments),
+            "hobbies": len([h for h in hobbies if h.status == "active"]),
+            "active_reminders": len([r for r in reminders if not r.completed]),
+            "college_emails": len(emails),
+        },
+        "errors": {
+            "courses": courses_res.get("error"),
+            "assignments": assignments_res.get("error"),
+            "emails": emails_res.get("error"),
+        },
+    }
+
+
+@router.post("/sync/refresh")
+def refresh_sync():
+    clear_google_cache()
+    return {"status": "cache_cleared"}
