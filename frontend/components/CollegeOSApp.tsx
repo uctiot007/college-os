@@ -30,6 +30,7 @@ import { CalendarWidget } from "./CalendarWidget";
 import { Constellation } from "./Constellation";
 import { SettingsPanel } from "./SettingsPanel";
 import { SetupWizard } from "./SetupWizard";
+import { FocusButton, FocusProvider } from "./FocusSession";
 import { TiltCard } from "./TiltCard";
 import { CommandPalette } from "./CommandPalette";
 import { ConnectionRing } from "./ConnectionRing";
@@ -418,6 +419,7 @@ function CollegeOSShell() {
           {shieldBlocked}
         </button>
       )}
+      <FocusButton />
       <button
         type="button"
         onClick={() => setPaletteOpen(true)}
@@ -449,18 +451,19 @@ function CollegeOSShell() {
     </div>
   );
 
-  const renderNavCard = (card: (typeof navCards)[number], compact: boolean) => {
+  const renderNavCard = (card: (typeof navCards)[number], compact: boolean, clone = false) => {
     const Icon = card.icon;
     return (
       <TiltCard
-        key={card.id}
+        key={clone ? `clone-${card.id}` : card.id}
         enabled={tiltOn}
         type="button"
         onClick={() => setView(card.id)}
-        data-testid={`nav-${card.id}`}
+        data-testid={clone ? undefined : `nav-${card.id}`}
+        tabIndex={clone ? -1 : undefined}
         style={card.isMusic && isPlaying ? { boxShadow: "inset 0 0 60px color-mix(in srgb, var(--cos-accent) 14%, transparent)" } : undefined}
-        className={`dot-matrix-surface cos-float cos-density-pad group relative flex items-center justify-between gap-3 rounded-2xl text-left hover:border-cos-accent/60 active:scale-[0.99] ${
-          compact ? "px-4 py-3" : "px-5 py-4"
+        className={`dot-matrix-surface cos-density-pad group relative flex items-center justify-between gap-3 rounded-2xl text-left hover:border-cos-accent/60 active:scale-[0.99] ${
+          compact ? "mr-3 w-[300px] shrink-0 px-4 py-3" : "cos-float px-5 py-4"
         }`}
       >
         <div className="flex min-w-0 items-center gap-3">
@@ -601,7 +604,15 @@ function CollegeOSShell() {
                       </div>
                     )}
                   </section>
-                  <div className="grid grid-cols-2 gap-3">{navCards.map((c) => renderNavCard(c, true))}</div>
+                  {/* The four sections scroll past in an endless loop; hover or focus pauses it. */}
+                  <div className="cos-marquee" data-testid="nav-rail">
+                    <div className="cos-marquee-track">
+                      {navCards.map((c) => renderNavCard(c, true))}
+                      <div className="cos-marquee-clone" aria-hidden="true" inert>
+                        {navCards.map((c) => renderNavCard(c, true, true))}
+                      </div>
+                    </div>
+                  </div>
                 </>
               ) : (
                 <div className="grid flex-1 min-h-0 grid-rows-4 gap-3.5">{navCards.map((c) => renderNavCard(c, false))}</div>
@@ -775,7 +786,9 @@ export function CollegeOSApp() {
   return (
     <SettingsProvider>
       <MusicProvider>
-        <CollegeOSShell />
+        <FocusProvider>
+          <CollegeOSShell />
+        </FocusProvider>
       </MusicProvider>
     </SettingsProvider>
   );

@@ -8,8 +8,9 @@ import type { DashboardData, ViewMode } from "@/lib/types";
  *
  * Hubs (Coursework, Reminders, Hobbies, Calendar) orbit "you"; courses hang off Coursework,
  * pending assignments off their course, and so on. A small force simulation keeps everything
- * gently floating. Hover highlights a node and its neighbours, drag moves nodes, click opens
- * the matching view.
+ * gently floating. The cursor works as a lens: whatever is under it grows and its neighbours
+ * slide outward to make room (a fisheye). Hover highlights a node and its neighbours, drag moves
+ * nodes, click opens the matching view.
  */
 
 type Kind = "self" | "hub" | "course" | "assignment" | "reminder" | "hobby" | "event";
@@ -158,6 +159,9 @@ export function Constellation({ data, today, show, labels, motion, greetingName,
   const nodesRef = useRef<GNode[]>([]);
   const linksRef = useRef<GLink[]>([]);
   const hoverRef = useRef<string | null>(null);
+  const pointerRef = useRef<{ x: number; y: number; inside: boolean }>({ x: 0, y: 0, inside: false });
+  const lensRef = useRef(0); // 0..1, eased so the lens grows and relaxes smoothly
+  const projRef = useRef<Map<string, { x: number; y: number; z: number }>>(new Map());
   const dragRef = useRef<{ id: string; moved: boolean } | null>(null);
   const sizeRef = useRef({ w: 600, h: 400 });
   const [hoverLabel, setHoverLabel] = useState<{ text: string; x: number; y: number } | null>(null);
@@ -296,11 +300,46 @@ export function Constellation({ data, today, show, labels, motion, greetingName,
       }
     };
 
+    // Fisheye lens (circular, after Sarkar & Brown): nodes inside the radius are pushed outward
+    // and scaled up, smoothly reaching zero distortion at the edge, so nothing jumps.
+    const project = (n: GNode, strength: number) => {
+      const p = pointerRef.current;
+      if (strength <= 0.001) return { x: n.x, y: n.y, z: 1 };
+      const { w, h } = sizeRef.current;
+      const R = Math.max(110, Math.min(w, h) * 0.42);
+      const distortion = 2.8;
+      const dx = n.x - p.x;
+      const dy = n.y - p.y;
+      const dd = Math.sqrt(dx * dx + dy * dy);
+      if (dd >= R) return { x: n.x, y: n.y, z: 1 };
+      const e = Math.exp(distortion);
+      const k0 = (e / (e - 1)) * R;
+      const k1 = distortion / R;
+      const k = dd < 0.001 ? 1 + distortion : (k0 * (1 - Math.exp(-dd * k1))) / dd * 0.75 + 0.25;
+      const kk = 1 + (k - 1) * strength;
+      return { x: p.x + dx * kk, y: p.y + dy * kk, z: Math.min(3, kk) };
+    };
+
     const draw = () => {
-      const nodes = nodesRef.current;
-      const byId = new Map(nodes.map((n) => [n.id, n]));
+      const raw = nodesRef.current;
       const { w, h } = sizeRef.current;
       ctx.clearRect(0, 0, w, h);
+
+      const target = pointerRef.current.inside && !dragRef.current ? 1 : 0;
+      lensRef.current += (target - lensRef.current) * (motion === "off" ? 1 : 0.14);
+      const strength = lensRef.current;
+      const lensAttr = strength > 0.995 ? "1" : strength < 0.005 ? "0" : strength.toFixed(1);
+      if (wrap.dataset.lens !== lensAttr) wrap.dataset.lens = lensAttr; // for tests and styling
+      const proj = new Map<string, { x: number; y: number; z: number }>();
+      for (const n of raw) proj.set(n.id, project(n, strength));
+      projRef.current = proj;
+      // Draw with lens positions and sizes; small nodes grow more so they become readable.
+      const nodes = raw.map((n) => {
+        const pr = proj.get(n.id)!;
+        const grow = n.kind === "self" || n.kind === "hub" ? 0.6 : 1;
+        return { ...n, x: pr.x, y: pr.y, r: n.r * (1 + (pr.z - 1) * grow), z: pr.z };
+      });
+      const byId = new Map(nodes.map((n) => [n.id, n]));
       const hover = hoverRef.current;
       const lit = hover ? neighbours(hover) : null;
 
@@ -352,18 +391,20 @@ export function Constellation({ data, today, show, labels, motion, greetingName,
 
         const showLabel =
           n.id === hover ||
+          n.z > 1.9 ||
           (lit && lit.has(n.id) && n.kind !== "assignment") ||
           labels === "all" ||
           (labels === "smart" && (n.kind === "self" || n.kind === "hub" || n.kind === "course" || n.hot));
         if (showLabel) {
           ctx.globalAlpha = on ? (n.id === hover ? 1 : 0.85) : 0.15;
           ctx.fillStyle = n.kind === "hub" || n.kind === "self" ? palette.fg : palette.muted;
+          const size = Math.round(10 * Math.min(1.5, Math.sqrt(n.z)));
           ctx.font =
             n.kind === "hub" || n.kind === "self"
-              ? `600 10px ${palette.mono}, monospace`
-              : `10px ${palette.mono}, monospace`;
+              ? `600 ${size}px ${palette.mono}, monospace`
+              : `${size}px ${palette.mono}, monospace`;
           ctx.textAlign = "center";
-          ctx.fillText(truncate(n.label, n.id === hover ? 48 : 22), n.x, n.y + n.r + 12);
+          ctx.fillText(truncate(n.label, n.id === hover ? 48 : n.z > 1.9 ? 30 : 22), n.x, n.y + n.r + size + 2);
         }
       }
       ctx.globalAlpha = 1;
@@ -387,8 +428,9 @@ export function Constellation({ data, today, show, labels, motion, greetingName,
       let best: GNode | null = null;
       let bestD = Infinity;
       for (const n of nodesRef.current) {
-        const d = Math.hypot(n.x - x, n.y - y);
-        if (d < Math.max(10, n.r + 6) && d < bestD) {
+        const pr = projRef.current.get(n.id) ?? { x: n.x, y: n.y, z: 1 };
+        const d = Math.hypot(pr.x - x, pr.y - y);
+        if (d < Math.max(10, n.r * pr.z + 6) && d < bestD) {
           best = n;
           bestD = d;
         }
@@ -398,6 +440,7 @@ export function Constellation({ data, today, show, labels, motion, greetingName,
 
     const onMove = (e: PointerEvent) => {
       const rect = canvas.getBoundingClientRect();
+      pointerRef.current = { x: e.clientX - rect.left, y: e.clientY - rect.top, inside: true };
       if (dragRef.current) {
         const n = nodesRef.current.find((m) => m.id === dragRef.current!.id);
         if (n) {
@@ -410,7 +453,8 @@ export function Constellation({ data, today, show, labels, motion, greetingName,
       const n = pick(e.clientX, e.clientY);
       hoverRef.current = n ? n.id : null;
       canvas.style.cursor = n ? "pointer" : "default";
-      setHoverLabel(n ? { text: n.label, x: n.x, y: n.y - n.r - 10 } : null);
+      const pr = n ? projRef.current.get(n.id) : null;
+      setHoverLabel(n && pr ? { text: n.label, x: pr.x, y: pr.y - n.r * pr.z - 10 } : null);
     };
     const onDown = (e: PointerEvent) => {
       const n = pick(e.clientX, e.clientY);
@@ -433,6 +477,7 @@ export function Constellation({ data, today, show, labels, motion, greetingName,
       if (!drag.moved && n && n.kind !== "self") onOpen(n.view);
     };
     const onLeave = () => {
+      pointerRef.current = { ...pointerRef.current, inside: false };
       hoverRef.current = null;
       setHoverLabel(null);
     };

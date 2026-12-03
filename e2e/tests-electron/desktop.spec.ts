@@ -20,7 +20,7 @@ test("desktop app boots securely, talks to its backend and runs Shield", async (
   await expect(win.getByTestId("greeting")).toBeVisible({ timeout: 45_000 });
   // The per-launch token came through the preload bridge, so real data loads (no 401 banner).
   await expect(win.getByText(/BACKEND OFFLINE/)).toHaveCount(0);
-  await expect(win.getByText("3 ACTIVE")).toBeVisible();
+  await expect(win.getByTestId("nav-hobbies")).toContainText("3 ACTIVE");
 
   // Renderer is isolated: only the small bridge, no Node.
   const isolation = await win.evaluate(() => ({

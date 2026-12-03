@@ -19,12 +19,16 @@ and Google.
 ## First run (every student)
 
 1. Open the app. The **Your accounts** screen appears.
-2. Create a Google Cloud project and enable the Classroom API, Gmail API and (optional) YouTube Data API v3.
+2. Create a Google Cloud project and enable the Classroom API and Gmail API.
 3. On the OAuth consent screen choose **External**, add your own email, then **Publish app**.
    In Testing mode Google expires sign-ins after 7 days. Google shows an "unverified app" warning when
    you sign in; that is normal for a personal app.
 4. Create an OAuth client of type **Desktop app**, download the JSON and paste or upload it in the app.
-5. Click **Sign in with Google** for Classroom/Gmail, and optionally for YouTube Music.
+5. Click **Sign in with Google** for Classroom/Gmail.
+6. Optional: **Sign in to YouTube Music**. This is a separate sign-in on music.youtube.com, so it can be a
+   different Google account (for example a personal one while Classroom uses your college account).
+   The desktop app opens a Google sign-in window; in a browser you paste the Cookie header from a
+   signed-in music.youtube.com tab. The session is stored encrypted and only sent to music.youtube.com.
 
 Because every student uses their own client, the 100-user cap and Google's verification review for
 a shared app never apply.
@@ -48,11 +52,11 @@ a shared app never apply.
 
 ## YouTube terms
 
-- Playback uses YouTube's official IFrame player, which now stays visible (at least 200×200) as a
-  mini player instead of a hidden 1×1 frame.
-- Search, home and radio still use YouTube Music's internal web API. That is against YouTube's terms
-  and can break whenever YouTube changes it. Your own playlists and likes use the official
-  YouTube Data API.
+- Playback uses YouTube's IFrame player, kept hidden while listening (video mode shows it in the
+  player area). YouTube's API terms ask for a visible player, so this is a deliberate trade-off.
+- Search, home, radio, Liked Music and your library playlists use YouTube Music's internal web API
+  with your own signed-in session. That is against YouTube's terms and can break whenever YouTube
+  changes it.
 
 ## Personalisation
 
@@ -61,10 +65,13 @@ Open **Settings** with `Cmd/Ctrl + ,` (or `Cmd/Ctrl + K` → "Preferences: Open 
 - 7 colour themes (Nothing Ember, Nothing Red, Nothing White, Glyph Mono, Midnight Lab, Forest Notes,
   Sakura Dusk), live-previewed from the command palette ("Preferences: Color Theme"), plus an accent override.
 - Heading font, background, corner style, glass blur, density and motion level.
-- Overview layout (Constellation graph or Classic cards), which nodes the graph shows, label mode,
+- Overview layout (Constellation graph with a cursor lens and an endless card rail, or Classic cards), which nodes the graph shows, label mode,
   deadline ticker, your name, 12/24-hour clock.
 - Lyrics preview under the disc (1–3 upcoming lines), visualizer.
 - College mail filter (Gmail query + your college's email domain).
+- **Focus session** (timer icon, top right): stopwatch with laps, a customisable pomodoro (focus,
+  short and long break lengths, rounds, auto-start) and a silent meditation timer with a breathing
+  guide. No music or sounds; the end of a phase shows in the panel and blinks the tab title.
 - Edit everything as JSON (like VS Code's `settings.json`), export and import.
 
 Settings are stored locally only.
