@@ -6,10 +6,7 @@ const http = require("http");
 const net = require("net");
 const path = require("path");
 const { Shield } = require("./lib/shield");
-const { signInToYouTubeMusic } = require("./lib/ytmLogin");
-const { ClassroomHost } = require("./lib/classroom");
-
-const classroom = new ClassroomHost();
+const { openClassroom } = require("./lib/classroom");
 
 // Every renderer runs in Chromium's OS-level sandbox.
 app.enableSandbox();
@@ -183,42 +180,6 @@ function isTrustedSender(event) {
   return backendPort !== null && (url === appOrigin() || url.startsWith(appOrigin() + "/"));
 }
 
-function backendRequest(method, urlPath, payload) {
-  return new Promise((resolve, reject) => {
-    const data = payload ? Buffer.from(JSON.stringify(payload)) : null;
-    const req = http.request(
-      {
-        host: "127.0.0.1",
-        port: backendPort,
-        path: urlPath,
-        method,
-        headers: {
-          "X-College-OS-Token": API_TOKEN,
-          ...(data ? { "Content-Type": "application/json", "Content-Length": data.length } : {}),
-        },
-        timeout: 30000,
-      },
-      (res) => {
-        let raw = "";
-        res.on("data", (c) => (raw += c));
-        res.on("end", () => {
-          let body = null;
-          try {
-            body = JSON.parse(raw);
-          } catch {
-            body = raw;
-          }
-          resolve({ status: res.statusCode, body });
-        });
-      }
-    );
-    req.on("error", reject);
-    req.on("timeout", () => req.destroy(new Error("backend timeout")));
-    if (data) req.write(data);
-    req.end();
-  });
-}
-
 function registerIpc() {
   ipcMain.handle("cos:get-api-token", (event) => {
     if (!isTrustedSender(event)) throw new Error("untrusted sender");
@@ -234,39 +195,11 @@ function registerIpc() {
     if (!shield) return { enabled: false, mode: "off", blockedCount: 0, recent: [] };
     return enabled ? shield.enable(session.defaultSession) : shield.disable();
   });
-  ipcMain.handle("cos:ytm-sign-in", async (event) => {
+  // Full Classroom opens in the user's own Chrome/Edge as an app window (or their default
+  // browser), where their normal Google sign-in works. Only classroom.google.com URLs.
+  ipcMain.handle("cos:classroom-open", (event, url) => {
     if (!isTrustedSender(event)) throw new Error("untrusted sender");
-    const cookie = await signInToYouTubeMusic(mainWindow);
-    if (!cookie) return { ok: false, cancelled: true, message: "Sign-in window closed." };
-    // Hand the cookie straight to the local backend; it never goes through the renderer.
-    const res = await backendRequest("POST", "/api/music/auth/cookie", { cookie });
-    if (res.status === 200) return { ok: true, status: res.body };
-    return { ok: false, message: (res.body && res.body.detail) || "YouTube Music sign-in failed." };
-  });
-  ipcMain.handle("cos:classroom-show", (event, bounds) => {
-    if (!isTrustedSender(event) || !mainWindow) throw new Error("untrusted sender");
-    if (!bounds || [bounds.x, bounds.y, bounds.width, bounds.height].some((n) => typeof n !== "number" || !Number.isFinite(n))) return null;
-    return classroom.show(mainWindow, bounds);
-  });
-  ipcMain.handle("cos:classroom-hide", (event) => {
-    if (!isTrustedSender(event)) throw new Error("untrusted sender");
-    classroom.hide();
-  });
-  ipcMain.handle("cos:classroom-nav", (event, cmd) => {
-    if (!isTrustedSender(event)) throw new Error("untrusted sender");
-    classroom.nav(String(cmd));
-  });
-  ipcMain.handle("cos:classroom-load", (event, url) => {
-    if (!isTrustedSender(event)) throw new Error("untrusted sender");
-    classroom.load(String(url));
-  });
-  ipcMain.handle("cos:classroom-sign-out", async (event) => {
-    if (!isTrustedSender(event)) throw new Error("untrusted sender");
-    await classroom.signOut();
-  });
-  ipcMain.handle("cos:classroom-state", (event) => {
-    if (!isTrustedSender(event)) throw new Error("untrusted sender");
-    return classroom.state();
+    return openClassroom(typeof url === "string" ? url : undefined);
   });
   ipcMain.handle("cos:open-external", (event, url) => {
     if (!isTrustedSender(event)) throw new Error("untrusted sender");
@@ -318,11 +251,6 @@ function createWindow(port) {
     }
   });
   mainWindow.webContents.on("will-attach-webview", (event) => event.preventDefault());
-
-  // A reload of the app page drops the slot that positioned the Classroom view.
-  mainWindow.webContents.on("did-start-navigation", (_e, _url, isInPlace, isMainFrame) => {
-    if (isMainFrame && !isInPlace) classroom.hide();
-  });
 
   mainWindow.on("closed", () => {
     mainWindow = null;

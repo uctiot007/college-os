@@ -12,7 +12,7 @@ import {
   StickyNote,
 } from "lucide-react";
 import type { AssignmentItem, CourseItem, CourseNote } from "@/lib/types";
-import { ClassroomEmbed } from "../ClassroomEmbed";
+import { ClassroomLauncher } from "../ClassroomLauncher";
 
 interface CourseworkViewProps {
   connected: boolean;
@@ -64,7 +64,7 @@ export function CourseworkView(props: CourseworkViewProps) {
           }}
         />
       ) : (
-        <ClassroomEmbed openUrl={openUrl} onOpened={() => setOpenUrl(null)} />
+        <ClassroomLauncher openUrl={openUrl} onOpened={() => setOpenUrl(null)} />
       )}
     </div>
   );

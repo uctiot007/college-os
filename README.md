@@ -27,8 +27,9 @@ and Google.
 5. Click **Sign in with Google** for Classroom/Gmail.
 6. Optional: **Sign in to YouTube Music**. This is a separate sign-in on music.youtube.com, so it can be a
    different Google account (for example a personal one while Classroom uses your college account).
-   The desktop app opens a Google sign-in window; in a browser you paste the Cookie header from a
-   signed-in music.youtube.com tab. The session is stored encrypted and only sent to music.youtube.com.
+   Google only allows sign-in in a real browser, so you sign in at music.youtube.com in your own
+   browser and paste that tab's Cookie header into the app (the dialog shows how). The session is
+   stored encrypted and only sent to music.youtube.com.
 
 Because every student uses their own client, the 100-user cap and Google's verification review for
 a shared app never apply.
@@ -36,11 +37,10 @@ a shared app never apply.
 ## Full Google Classroom
 
 Coursework has two tabs. **Deadlines** is the synced view from the Classroom API (calendar, graph,
-reminders). **Full Classroom** is the real classroom.google.com: in the desktop app it opens inside
-the page in a sandboxed view with its own sign-in (separate from music and from the API sign-in),
-so submitting work, comments and Docs all work as on the website. It can only browse Google's own
-sites; other links open in your browser. Browsers don't allow Classroom to be embedded, so the web
-version opens it in a new tab. "Open in Classroom" on an assignment jumps straight to it.
+reminders). **Full Classroom** opens the real classroom.google.com in your own browser: the desktop
+app uses Chrome, Edge or Brave as an app-style window when one is installed, otherwise your default
+browser. Google blocks sign-in inside embedded app windows, so Classroom is not drawn inside the
+page. "Open in Classroom" on an assignment opens that assignment directly.
 
 ## Security model
 

@@ -10,20 +10,7 @@ contextBridge.exposeInMainWorld("collegeOSDesktop", {
     setEnabled: (enabled) => ipcRenderer.invoke("cos:shield-set", Boolean(enabled)),
   },
   classroom: {
-    show: (bounds) => ipcRenderer.invoke("cos:classroom-show", bounds),
-    hide: () => ipcRenderer.invoke("cos:classroom-hide"),
-    nav: (cmd) => ipcRenderer.invoke("cos:classroom-nav", String(cmd)),
-    load: (url) => ipcRenderer.invoke("cos:classroom-load", String(url)),
-    signOut: () => ipcRenderer.invoke("cos:classroom-sign-out"),
-    state: () => ipcRenderer.invoke("cos:classroom-state"),
-    onState: (cb) => {
-      const listener = (_e, st) => cb(st);
-      ipcRenderer.on("cos:classroom-state", listener);
-      return () => ipcRenderer.removeListener("cos:classroom-state", listener);
-    },
-  },
-  ytMusic: {
-    signIn: () => ipcRenderer.invoke("cos:ytm-sign-in"),
+    open: (url) => ipcRenderer.invoke("cos:classroom-open", url ? String(url) : undefined),
   },
   openExternal: (url) => ipcRenderer.invoke("cos:open-external", String(url)),
 });

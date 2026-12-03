@@ -1,9 +1,8 @@
 """YouTube Music account session (signed in on music.youtube.com itself).
 
 This is separate from the Google sign-in used for Classroom and Gmail, so music can use a
-different Google account. The desktop app opens a real Google sign-in window that lands on
-music.youtube.com and hands the resulting youtube.com cookies to this module; in a browser the
-user can paste the Cookie header from music.youtube.com instead.
+different Google account. Google only allows sign-in inside a real browser, so the user signs in
+at music.youtube.com in their own browser and pastes that tab's Cookie header into the app.
 
 Requests then go to YouTube Music's own web API with the standard SAPISIDHASH authorization, so
 "Liked music" is YouTube Music's list (browse VLLM), not every video liked on youtube.com.

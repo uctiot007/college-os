@@ -8,31 +8,17 @@ import type { MusicAuthStatus } from "@/lib/types";
 
 /**
  * Sign in to YouTube Music with any Google account (it does not have to be the Classroom one).
- * Desktop app: opens a Google sign-in window that lands on music.youtube.com.
- * Browser: paste the Cookie header from a signed-in music.youtube.com tab.
+ * Google only allows sign-in in a real browser, so you sign in at music.youtube.com in your own
+ * browser and paste that session here. Same flow in the desktop app and the browser version.
  */
 export function useYouTubeMusicSignIn(onChanged: (status: MusicAuthStatus | null) => void | Promise<void>) {
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pasteOpen, setPasteOpen] = useState(false);
 
+  const busy = false;
   const signIn = async () => {
     setError(null);
-    const bridge = typeof window !== "undefined" ? window.collegeOSDesktop : undefined;
-    if (!bridge?.ytMusic) {
-      setPasteOpen(true);
-      return;
-    }
-    setBusy(true);
-    try {
-      const res = await bridge.ytMusic.signIn();
-      if (res.ok) await onChanged(res.status ?? null);
-      else if (!res.cancelled) setError(res.message || "YouTube Music sign-in failed.");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "YouTube Music sign-in failed.");
-    } finally {
-      setBusy(false);
-    }
+    setPasteOpen(true);
   };
 
   const signOut = async () => {
@@ -116,14 +102,22 @@ function CookiePasteDialog({
               </button>
             </div>
             <p className="text-xs text-cos-muted">
-              The desktop app opens a sign-in window for this. In the browser version, copy your session from
-              YouTube Music. Any Google account works; it does not have to be your college one.
+              Google only allows signing in inside a real browser, so sign in there and bring the session
+              over. Any Google account works; it does not have to be your college one. You only do this once.
             </p>
             <ol className="mt-3 list-decimal space-y-1 pl-5 text-xs text-cos-fg/85">
               <li>
-                Open <span className="font-mono-tech">music.youtube.com</span> in this browser and sign in with your music account.
+                <a
+                  href="https://music.youtube.com/"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-cos-accent underline underline-offset-4"
+                >
+                  Open music.youtube.com
+                </a>{" "}
+                in your browser (Chrome, Edge, Brave or Arc) and sign in with your music account.
               </li>
-              <li>Open DevTools (Cmd+Option+I), go to Network, and reload the page.</li>
+              <li>Open DevTools (Cmd+Option+I on Mac, Ctrl+Shift+I on Windows), go to Network, and reload the page.</li>
               <li>
                 Click any request to <span className="font-mono-tech">music.youtube.com</span>, find{" "}
                 <span className="font-mono-tech">Cookie</span> under Request Headers, and copy its whole value.

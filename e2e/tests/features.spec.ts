@@ -112,13 +112,26 @@ test("focus session: stopwatch, custom pomodoro with phase change, meditation ti
   expect(errors).toEqual([]);
 });
 
-test("coursework: Full Classroom tab offers the real site (new tab in a browser)", async ({ page }) => {
+test("coursework: Full Classroom tab opens the real site in the browser", async ({ page, context }) => {
   await openApp(page);
   await page.getByTestId("nav-coursework").click({ force: true });
   await page.getByRole("tab", { name: "Full Classroom" }).click();
-  const fallback = page.getByTestId("classroom-web-fallback");
-  await expect(fallback).toBeVisible();
-  await expect(fallback.getByRole("link", { name: /Open Google Classroom/ })).toHaveAttribute("href", "https://classroom.google.com/");
+  const launcher = page.getByTestId("classroom-launcher");
+  await expect(launcher).toBeVisible();
+  await context.route("https://classroom.google.com/**", (route) => route.fulfill({ body: "classroom" }));
+  const [popup] = await Promise.all([
+    context.waitForEvent("page"),
+    launcher.getByRole("button", { name: /Open Google Classroom/ }).click(),
+  ]);
+  expect(popup.url()).toBe("https://classroom.google.com/");
   await page.getByRole("tab", { name: "Deadlines" }).click();
-  await expect(fallback).toBeHidden();
+  await expect(launcher).toBeHidden();
+});
+
+test("music sign-in dialog links to music.youtube.com for the browser sign-in", async ({ page }) => {
+  await openApp(page);
+  await page.getByTestId("nav-music").click({ force: true });
+  await page.getByRole("button", { name: "SIGN IN TO YOUTUBE MUSIC" }).click();
+  const dialog = page.getByRole("dialog", { name: "Sign in to YouTube Music" });
+  await expect(dialog.getByRole("link", { name: "Open music.youtube.com" })).toHaveAttribute("href", "https://music.youtube.com/");
 });
