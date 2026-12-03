@@ -1,3 +1,4 @@
+import re
 import time
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
@@ -9,6 +10,22 @@ from services.google_auth import get_credentials
 
 CACHE_TTL_SECONDS = 120
 _cache: Dict[str, Tuple[float, Any]] = {}
+
+
+def _format_google_api_error(exc: HttpError, label: str) -> Tuple[str, Optional[str]]:
+    raw = str(exc)
+    reason = getattr(exc, "reason", None) or raw
+    url_match = re.search(
+        r"https://console\.developers\.google\.com/apis/api/[^\s\"']+",
+        raw,
+    )
+    enable_url = url_match.group(0) if url_match else None
+    if "accessNotConfigured" in raw or "has not been used in project" in raw:
+        return (
+            f"{label} is disabled on your Google Cloud project. Click Enable API, wait a few seconds, and click Retry Sync.",
+            enable_url,
+        )
+    return (f"{label} error: {reason}", enable_url)
 
 
 def clear_google_cache() -> None:
@@ -74,11 +91,12 @@ def get_courses(force_refresh: bool = False) -> Dict[str, Any]:
             for c in raw_courses
         ]
         _set_cached("courses", courses)
-        return {"connected": True, "courses": courses, "error": None}
+        return {"connected": True, "courses": courses, "error": None, "enable_url": None}
     except HttpError as exc:
-        return {"connected": True, "courses": [], "error": f"Classroom API error: {exc.reason}"}
+        msg, enable_url = _format_google_api_error(exc, "Google Classroom API")
+        return {"connected": True, "courses": [], "error": msg, "enable_url": enable_url}
     except Exception as exc:
-        return {"connected": True, "courses": [], "error": str(exc)}
+        return {"connected": True, "courses": [], "error": str(exc), "enable_url": None}
 
 
 def get_assignments(force_refresh: bool = False) -> Dict[str, Any]:
@@ -102,6 +120,7 @@ def get_assignments(force_refresh: bool = False) -> Dict[str, Any]:
             "assignments": [],
             "earliest_upcoming": None,
             "error": courses_res["error"],
+            "enable_url": courses_res.get("enable_url"),
         }
 
     courses = courses_res.get("courses", [])
@@ -196,14 +215,17 @@ def get_assignments(force_refresh: bool = False) -> Dict[str, Any]:
             "assignments": all_assignments,
             "earliest_upcoming": earliest,
             "error": None,
+            "enable_url": None,
         }
         return _set_cached("assignments", payload)
     except HttpError as exc:
+        msg, enable_url = _format_google_api_error(exc, "Google Classroom API")
         return {
             "connected": True,
             "assignments": [],
             "earliest_upcoming": None,
-            "error": f"Classroom API error: {exc.reason}",
+            "error": msg,
+            "enable_url": enable_url,
         }
     except Exception as exc:
         return {
@@ -211,6 +233,7 @@ def get_assignments(force_refresh: bool = False) -> Dict[str, Any]:
             "assignments": [],
             "earliest_upcoming": None,
             "error": str(exc),
+            "enable_url": None,
         }
 
 
@@ -278,8 +301,9 @@ def get_college_emails(force_refresh: bool = False) -> Dict[str, Any]:
             )
 
         _set_cached("emails", emails)
-        return {"connected": True, "emails": emails, "error": None}
+        return {"connected": True, "emails": emails, "error": None, "enable_url": None}
     except HttpError as exc:
-        return {"connected": True, "emails": [], "error": f"Gmail API error: {exc.reason}"}
+        msg, enable_url = _format_google_api_error(exc, "Gmail API")
+        return {"connected": True, "emails": [], "error": msg, "enable_url": enable_url}
     except Exception as exc:
-        return {"connected": True, "emails": [], "error": str(exc)}
+        return {"connected": True, "emails": [], "error": str(exc), "enable_url": None}

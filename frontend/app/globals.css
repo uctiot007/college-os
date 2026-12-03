@@ -7,12 +7,12 @@
 }
 
 :root {
-  --bg-primary: #09090b;
-  --bg-surface: #121215;
-  --border-hairline: rgba(255, 255, 255, 0.12);
-  --text-primary: #ffffff;
-  --text-muted: #8e8e93;
-  --nothing-red: #d71921;
+  --bg-primary: #141617;
+  --bg-surface: #1b1e20;
+  --border-hairline: rgba(212, 190, 152, 0.14);
+  --text-primary: #d4be98;
+  --text-muted: #9b8b70;
+  --accent-warm: #e78a4e;
 }
 
 body {
@@ -22,17 +22,17 @@ body {
   overflow-x: hidden;
 }
 
-/* Subtle Nothing OS micro dot-matrix canvas */
+/* Warm Nothing OS micro dot-matrix canvas */
 .dot-matrix-bg {
-  background-color: #09090b;
-  background-image: radial-gradient(rgba(255, 255, 255, 0.085) 1px, transparent 1px);
+  background-color: #141617;
+  background-image: radial-gradient(rgba(212, 190, 152, 0.085) 1px, transparent 1px);
   background-size: 16px 16px;
 }
 
 .dot-matrix-surface {
-  background-color: rgba(18, 18, 21, 0.88);
+  background-color: rgba(25, 28, 30, 0.9);
   backdrop-filter: blur(14px);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(212, 190, 152, 0.14);
 }
 
 .font-dot {
@@ -55,12 +55,12 @@ body {
 }
 
 .slim-scroll::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.14);
+  background: rgba(212, 190, 152, 0.18);
   border-radius: 9999px;
 }
 
 .slim-scroll::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.28);
+  background: rgba(231, 138, 78, 0.45);
 }
 
 .no-scrollbar::-webkit-scrollbar {
@@ -72,15 +72,15 @@ body {
   scrollbar-width: none;
 }
 
-@keyframes pulse-crimson {
+@keyframes pulse-accent {
   0%, 100% {
-    box-shadow: 0 0 0 0 rgba(215, 25, 33, 0.65);
+    box-shadow: 0 0 0 0 rgba(231, 138, 78, 0.65);
   }
   50% {
-    box-shadow: 0 0 0 6px rgba(215, 25, 33, 0);
+    box-shadow: 0 0 0 6px rgba(231, 138, 78, 0);
   }
 }
 
-.pulse-crimson {
-  animation: pulse-crimson 2s infinite;
+.pulse-accent {
+  animation: pulse-accent 2s infinite;
 }

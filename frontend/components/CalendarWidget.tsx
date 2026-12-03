@@ -45,14 +45,12 @@ export function CalendarWidget({
   const [gridMode, setGridMode] = useState<"month" | "week">("month");
   const [showAddForm, setShowAddForm] = useState(false);
 
-  // Inline event form state
   const [title, setTitle] = useState("");
   const [time, setTime] = useState("10:00");
   const [category, setCategory] = useState<CalendarEvent["category"]>("lecture");
   const [location, setLocation] = useState("");
   const [saving, setSaving] = useState(false);
 
-  // Index items by YYYY-MM-DD
   const itemsByDate = useMemo(() => {
     const map = new Map<
       string,
@@ -82,7 +80,6 @@ export function CalendarWidget({
     return map;
   }, [events, assignments, reminders]);
 
-  // Build calendar cells
   const cells = useMemo(() => {
     if (gridMode === "week") {
       const sel = parseDateKey(selectedDate);
@@ -176,21 +173,19 @@ export function CalendarWidget({
       className="dot-matrix-surface relative flex h-full flex-col rounded-2xl p-4 sm:p-5 overflow-hidden"
     >
       {/* Header Row with Dot-Matrix CALENDAR & Double Underline */}
-      <div className="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-white/10">
+      <div className="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-[#D4BE98]/12">
         <div>
-          <h1 className="font-dot text-2xl sm:text-3xl tracking-[0.14em] text-white leading-none">
+          <h1 className="font-dot text-2xl sm:text-3xl tracking-[0.14em] text-[#D4BE98] leading-none">
             CALENDAR
           </h1>
-          {/* Nothing Sketch Double Underline Accent */}
           <div className="mt-1.5 flex flex-col gap-[3px]">
-            <div className="h-[2px] w-40 bg-white/85" />
-            <div className="h-[2px] w-24 bg-[#D71921]" />
+            <div className="h-[2px] w-40 bg-[#D4BE98]/85" />
+            <div className="h-[2px] w-24 bg-[#E78A4E]" />
           </div>
         </div>
 
         <div className="flex items-center gap-2">
-          {/* Month / Week Switcher */}
-          <div className="flex rounded-full border border-white/12 bg-black/50 p-0.5 font-mono-tech text-[11px]">
+          <div className="flex rounded-full border border-[#D4BE98]/15 bg-[#141617]/75 p-0.5 font-mono-tech text-[11px]">
             {(["month", "week"] as const).map((mode) => (
               <button
                 key={mode}
@@ -198,8 +193,8 @@ export function CalendarWidget({
                 onClick={() => setGridMode(mode)}
                 className={`rounded-full px-2.5 py-1 uppercase transition ${
                   gridMode === mode
-                    ? "bg-white text-black font-semibold"
-                    : "text-[#8E8E93] hover:text-white"
+                    ? "bg-[#E78A4E] text-[#141617] font-semibold"
+                    : "text-[#9B8B70] hover:text-[#D4BE98]"
                 }`}
               >
                 {mode}
@@ -207,12 +202,12 @@ export function CalendarWidget({
             ))}
           </div>
 
-          <div className="flex items-center gap-1 rounded-full border border-white/12 bg-black/50 px-1.5 py-1">
+          <div className="flex items-center gap-1 rounded-full border border-[#D4BE98]/15 bg-[#141617]/75 px-1.5 py-1">
             <button
               type="button"
               onClick={() => shiftPeriod(-1)}
               aria-label="Previous"
-              className="rounded-full p-1 text-[#8E8E93] transition hover:bg-white/10 hover:text-white"
+              className="rounded-full p-1 text-[#9B8B70] transition hover:bg-[#D4BE98]/10 hover:text-[#D4BE98]"
             >
               <ChevronLeft className="h-3.5 w-3.5" />
             </button>
@@ -223,7 +218,7 @@ export function CalendarWidget({
                 const d = parseDateKey(today);
                 setCursorMonth(new Date(d.getFullYear(), d.getMonth(), 1));
               }}
-              className="px-2 font-mono-tech text-[11px] uppercase tracking-wider text-white/90 hover:text-white"
+              className="px-2 font-mono-tech text-[11px] uppercase tracking-wider text-[#D4BE98] hover:text-[#E78A4E]"
             >
               {monthLabel}
             </button>
@@ -231,7 +226,7 @@ export function CalendarWidget({
               type="button"
               onClick={() => shiftPeriod(1)}
               aria-label="Next"
-              className="rounded-full p-1 text-[#8E8E93] transition hover:bg-white/10 hover:text-white"
+              className="rounded-full p-1 text-[#9B8B70] transition hover:bg-[#D4BE98]/10 hover:text-[#D4BE98]"
             >
               <ChevronRight className="h-3.5 w-3.5" />
             </button>
@@ -241,13 +236,12 @@ export function CalendarWidget({
 
       {/* Main Split: Calendar Grid + Selected Date Agenda */}
       <div className="mt-3 grid flex-1 min-h-0 grid-cols-1 gap-4 md:grid-cols-12">
-        {/* Interactive Calendar Grid */}
         <div
           tabIndex={0}
           onKeyDown={handleGridKeyDown}
           className="md:col-span-7 flex flex-col min-h-0 outline-none"
         >
-          <div className="grid grid-cols-7 gap-1 pb-1.5 text-center font-mono-tech text-[10px] tracking-widest text-[#8E8E93]">
+          <div className="grid grid-cols-7 gap-1 pb-1.5 text-center font-mono-tech text-[10px] tracking-widest text-[#9B8B70]">
             {WEEKDAYS.map((day) => (
               <div key={day}>{day}</div>
             ))}
@@ -275,42 +269,41 @@ export function CalendarWidget({
                     gridMode === "week" ? "h-24" : "min-h-[42px]"
                   } ${
                     isSelected
-                      ? "border-white bg-white/10 shadow-[0_0_20px_rgba(255,255,255,0.08)]"
+                      ? "border-[#D4BE98] bg-[#D4BE98]/12 shadow-[0_0_20px_rgba(212,190,152,0.08)]"
                       : isToday
-                      ? "border-[#D71921]/60 bg-[#D71921]/10"
-                      : "border-white/[0.06] bg-black/25 hover:border-white/25 hover:bg-white/[0.04]"
+                      ? "border-[#E78A4E]/75 bg-[#E78A4E]/12"
+                      : "border-[#D4BE98]/[0.08] bg-[#141617]/55 hover:border-[#D4BE98]/30 hover:bg-[#D4BE98]/[0.05]"
                   } ${!inCurrentMonth ? "opacity-35" : ""}`}
                 >
                   <span
                     className={`font-mono-tech text-xs ${
                       isToday
-                        ? "text-[#ff5d64] font-bold"
+                        ? "text-[#E78A4E] font-bold"
                         : isSelected
-                        ? "text-white font-semibold"
-                        : "text-white/85"
+                        ? "text-[#D4BE98] font-semibold"
+                        : "text-[#D4BE98]/85"
                     }`}
                   >
                     {date.getDate()}
                   </span>
 
-                  {/* Crimson / White Dot Indicators */}
                   <div className="flex items-center gap-1 pt-1">
                     {hasAssignment && (
                       <span
                         title="Assignment due"
-                        className="h-1.5 w-1.5 rounded-full bg-[#D71921]"
+                        className="h-1.5 w-1.5 rounded-full bg-[#E78A4E]"
                       />
                     )}
                     {hasEvent && (
                       <span
                         title="Scheduled event"
-                        className="h-1.5 w-1.5 rounded-full bg-white"
+                        className="h-1.5 w-1.5 rounded-full bg-[#D4BE98]"
                       />
                     )}
                     {hasReminder && (
                       <span
                         title="Reminder"
-                        className="h-1.5 w-1.5 rounded-full border border-white/70"
+                        className="h-1.5 w-1.5 rounded-full border border-[#D4BE98]/70"
                       />
                     )}
                   </div>
@@ -319,31 +312,30 @@ export function CalendarWidget({
             })}
           </div>
 
-          {/* Dot Legend */}
-          <div className="mt-2 flex items-center gap-4 font-mono-tech text-[10px] text-[#8E8E93]">
+          <div className="mt-2 flex items-center gap-4 font-mono-tech text-[10px] text-[#9B8B70]">
             <span className="flex items-center gap-1.5">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#D71921]" />
+              <span className="h-1.5 w-1.5 rounded-full bg-[#E78A4E]" />
               DUE
             </span>
             <span className="flex items-center gap-1.5">
-              <span className="h-1.5 w-1.5 rounded-full bg-white" />
+              <span className="h-1.5 w-1.5 rounded-full bg-[#D4BE98]" />
               EVENT
             </span>
             <span className="flex items-center gap-1.5">
-              <span className="h-1.5 w-1.5 rounded-full border border-white/70" />
+              <span className="h-1.5 w-1.5 rounded-full border border-[#D4BE98]/70" />
               REMINDER
             </span>
           </div>
         </div>
 
         {/* Selected Date Agenda & Inline + Add Event */}
-        <div className="md:col-span-5 flex flex-col min-h-0 rounded-xl border border-white/10 bg-black/40 p-3">
-          <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2">
+        <div className="md:col-span-5 flex flex-col min-h-0 rounded-xl border border-[#D4BE98]/12 bg-[#141617]/65 p-3">
+          <div className="flex items-center justify-between gap-2 border-b border-[#D4BE98]/12 pb-2">
             <div>
-              <div className="font-mono-tech text-[10px] uppercase tracking-widest text-[#8E8E93]">
+              <div className="font-mono-tech text-[10px] uppercase tracking-widest text-[#9B8B70]">
                 {selectedDate === today ? "TODAY // AGENDA" : "SELECTED DATE"}
               </div>
-              <div className="font-dot text-base text-white">
+              <div className="font-dot text-base text-[#D4BE98]">
                 {parseDateKey(selectedDate).toLocaleDateString("en-US", {
                   weekday: "short",
                   month: "short",
@@ -357,8 +349,8 @@ export function CalendarWidget({
               onClick={() => setShowAddForm((prev) => !prev)}
               className={`flex items-center gap-1 rounded-full border px-2.5 py-1 font-mono-tech text-[11px] transition ${
                 showAddForm
-                  ? "border-white/30 bg-white/10 text-white"
-                  : "border-[#D71921]/60 bg-[#D71921]/15 text-white hover:bg-[#D71921]/30"
+                  ? "border-[#D4BE98]/35 bg-[#D4BE98]/15 text-[#D4BE98]"
+                  : "border-[#E78A4E]/60 bg-[#E78A4E]/15 text-[#E78A4E] hover:bg-[#E78A4E]/25"
               }`}
             >
               {showAddForm ? <X className="h-3 w-3" /> : <Plus className="h-3 w-3" />}
@@ -369,7 +361,7 @@ export function CalendarWidget({
           {showAddForm && (
             <form
               onSubmit={handleSubmitEvent}
-              className="mt-2.5 space-y-2 rounded-xl border border-white/15 bg-[#121215] p-2.5"
+              className="mt-2.5 space-y-2 rounded-xl border border-[#D4BE98]/18 bg-[#1B1E20] p-2.5"
             >
               <input
                 type="text"
@@ -377,19 +369,19 @@ export function CalendarWidget({
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="Event title (e.g. CS201 Quiz)"
-                className="w-full rounded-lg border border-white/10 bg-black/60 px-2.5 py-1.5 text-xs text-white placeholder-[#8E8E93] outline-none focus:border-white/40"
+                className="w-full rounded-lg border border-[#D4BE98]/15 bg-[#141617] px-2.5 py-1.5 text-xs text-[#D4BE98] placeholder-[#9B8B70] outline-none focus:border-[#E78A4E]"
               />
               <div className="grid grid-cols-2 gap-1.5">
                 <input
                   type="time"
                   value={time}
                   onChange={(e) => setTime(e.target.value)}
-                  className="rounded-lg border border-white/10 bg-black/60 px-2 py-1 font-mono-tech text-[11px] text-white outline-none focus:border-white/40"
+                  className="rounded-lg border border-[#D4BE98]/15 bg-[#141617] px-2 py-1 font-mono-tech text-[11px] text-[#D4BE98] outline-none focus:border-[#E78A4E]"
                 />
                 <select
                   value={category}
                   onChange={(e) => setCategory(e.target.value)}
-                  className="rounded-lg border border-white/10 bg-black/60 px-2 py-1 font-mono-tech text-[11px] text-white outline-none focus:border-white/40"
+                  className="rounded-lg border border-[#D4BE98]/15 bg-[#141617] px-2 py-1 font-mono-tech text-[11px] text-[#D4BE98] outline-none focus:border-[#E78A4E]"
                 >
                   <option value="lecture">lecture</option>
                   <option value="exam">exam</option>
@@ -403,12 +395,12 @@ export function CalendarWidget({
                   value={location}
                   onChange={(e) => setLocation(e.target.value)}
                   placeholder="Location (optional)"
-                  className="flex-1 rounded-lg border border-white/10 bg-black/60 px-2.5 py-1 text-xs text-white placeholder-[#8E8E93] outline-none focus:border-white/40"
+                  className="flex-1 rounded-lg border border-[#D4BE98]/15 bg-[#141617] px-2.5 py-1 text-xs text-[#D4BE98] placeholder-[#9B8B70] outline-none focus:border-[#E78A4E]"
                 />
                 <button
                   type="submit"
                   disabled={saving}
-                  className="rounded-lg bg-white px-3 py-1 font-mono-tech text-[11px] font-semibold text-black transition hover:bg-white/90 disabled:opacity-50"
+                  className="rounded-lg bg-[#E78A4E] px-3 py-1 font-mono-tech text-[11px] font-semibold text-[#141617] transition hover:bg-[#f09b63] disabled:opacity-50"
                 >
                   {saving ? "..." : "Save"}
                 </button>
@@ -416,23 +408,22 @@ export function CalendarWidget({
             </form>
           )}
 
-          {/* Day Agenda List */}
           <div className="mt-2.5 flex-1 space-y-2 overflow-y-auto slim-scroll pr-1">
             {selectedData.assignments.map((a) => (
               <button
                 key={`cw-${a.id}`}
                 type="button"
                 onClick={onJumpToCoursework}
-                className="w-full text-left rounded-xl border border-[#D71921]/35 bg-[#D71921]/10 p-2.5 transition hover:border-[#D71921]/70"
+                className="w-full text-left rounded-xl border border-[#E78A4E]/40 bg-[#E78A4E]/10 p-2.5 transition hover:border-[#E78A4E]"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono-tech text-[10px] uppercase tracking-wider text-[#ff7076]">
+                  <span className="font-mono-tech text-[10px] uppercase tracking-wider text-[#E78A4E]">
                     CLASSROOM DUE • {a.due_time || "23:59"}
                   </span>
-                  <span className="h-1.5 w-1.5 rounded-full bg-[#D71921]" />
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#E78A4E]" />
                 </div>
-                <div className="mt-0.5 text-xs font-medium text-white truncate">{a.title}</div>
-                <div className="font-mono-tech text-[10px] text-[#8E8E93] truncate">
+                <div className="mt-0.5 text-xs font-medium text-[#D4BE98] truncate">{a.title}</div>
+                <div className="font-mono-tech text-[10px] text-[#9B8B70] truncate">
                   {a.course_name}
                 </div>
               </button>
@@ -441,28 +432,30 @@ export function CalendarWidget({
             {selectedData.events.map((ev) => (
               <div
                 key={`ev-${ev.id}`}
-                className="group rounded-xl border border-white/10 bg-white/[0.03] p-2.5 transition hover:border-white/25"
+                className="group rounded-xl border border-[#D4BE98]/12 bg-[#D4BE98]/[0.04] p-2.5 transition hover:border-[#D4BE98]/30"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <div className="flex items-center gap-1.5 font-mono-tech text-[10px] uppercase text-[#8E8E93]">
+                    <div className="flex items-center gap-1.5 font-mono-tech text-[10px] uppercase text-[#9B8B70]">
                       <span
                         className={`h-1.5 w-1.5 rounded-full ${
                           ev.category === "exam" || ev.category === "deadline"
-                            ? "bg-[#D71921]"
-                            : "bg-white"
+                            ? "bg-[#E78A4E]"
+                            : "bg-[#D4BE98]"
                         }`}
                       />
                       <span>{ev.category}</span>
                       {ev.time && (
-                        <span className="flex items-center gap-0.5 text-white/70">
+                        <span className="flex items-center gap-0.5 text-[#D4BE98]/75">
                           • <Clock className="h-2.5 w-2.5" /> {ev.time}
                         </span>
                       )}
                     </div>
-                    <div className="mt-0.5 text-xs font-medium text-white truncate">{ev.title}</div>
+                    <div className="mt-0.5 text-xs font-medium text-[#D4BE98] truncate">
+                      {ev.title}
+                    </div>
                     {ev.location && (
-                      <div className="mt-0.5 flex items-center gap-1 font-mono-tech text-[10px] text-[#8E8E93]">
+                      <div className="mt-0.5 flex items-center gap-1 font-mono-tech text-[10px] text-[#9B8B70]">
                         <MapPin className="h-2.5 w-2.5" /> {ev.location}
                       </div>
                     )}
@@ -471,7 +464,7 @@ export function CalendarWidget({
                     type="button"
                     onClick={() => onDeleteEvent(ev.id)}
                     aria-label="Delete event"
-                    className="opacity-0 group-hover:opacity-100 rounded p-1 text-[#8E8E93] transition hover:bg-white/10 hover:text-[#ff6b72]"
+                    className="opacity-0 group-hover:opacity-100 rounded p-1 text-[#9B8B70] transition hover:bg-[#D4BE98]/10 hover:text-[#E78A4E]"
                   >
                     <Trash2 className="h-3 w-3" />
                   </button>
@@ -482,19 +475,17 @@ export function CalendarWidget({
             {selectedData.reminders.map((rem) => (
               <div
                 key={`rem-${rem.id}`}
-                className="rounded-xl border border-dashed border-white/15 bg-black/30 p-2.5"
+                className="rounded-xl border border-dashed border-[#D4BE98]/18 bg-[#141617]/50 p-2.5"
               >
-                <div className="flex items-center justify-between font-mono-tech text-[10px] text-[#8E8E93]">
+                <div className="flex items-center justify-between font-mono-tech text-[10px] text-[#9B8B70]">
                   <span>REMINDER {rem.time ? `• ${rem.time}` : ""}</span>
-                  <span
-                    className={rem.completed ? "text-emerald-400" : "text-white/70"}
-                  >
+                  <span className={rem.completed ? "text-emerald-400" : "text-[#E78A4E]"}>
                     {rem.completed ? "DONE" : rem.priority.toUpperCase()}
                   </span>
                 </div>
                 <div
                   className={`mt-0.5 text-xs ${
-                    rem.completed ? "line-through text-[#8E8E93]" : "text-white"
+                    rem.completed ? "line-through text-[#9B8B70]" : "text-[#D4BE98]"
                   }`}
                 >
                   {rem.title}
@@ -505,14 +496,14 @@ export function CalendarWidget({
             {selectedData.events.length === 0 &&
               selectedData.assignments.length === 0 &&
               selectedData.reminders.length === 0 && (
-                <div className="flex h-28 flex-col items-center justify-center rounded-xl border border-dashed border-white/10 text-center">
-                  <p className="font-mono-tech text-[11px] text-[#8E8E93]">
+                <div className="flex h-28 flex-col items-center justify-center rounded-xl border border-dashed border-[#D4BE98]/12 text-center">
+                  <p className="font-mono-tech text-[11px] text-[#9B8B70]">
                     NO ITEMS SCHEDULED
                   </p>
                   <button
                     type="button"
                     onClick={() => setShowAddForm(true)}
-                    className="mt-1.5 font-mono-tech text-[11px] text-white underline decoration-white/30 underline-offset-4 hover:decoration-white"
+                    className="mt-1.5 font-mono-tech text-[11px] text-[#E78A4E] underline decoration-[#E78A4E]/40 underline-offset-4 hover:decoration-[#E78A4E]"
                   >
                     + Add an event for {selectedDate}
                   </button>

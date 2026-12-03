@@ -70,6 +70,11 @@ def get_dashboard(refresh: bool = Query(False), db: Session = Depends(get_db)):
             "assignments": assignments_res.get("error"),
             "emails": emails_res.get("error"),
         },
+        "error_links": {
+            "courses": courses_res.get("enable_url"),
+            "assignments": assignments_res.get("enable_url"),
+            "emails": emails_res.get("enable_url"),
+        },
     }
 
 

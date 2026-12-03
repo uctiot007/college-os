@@ -34,7 +34,7 @@ export default function RootLayout({
       lang="en"
       className={`${dotGothic.variable} ${spaceGrotesk.variable} ${jetbrainsMono.variable} dark h-full antialiased`}
     >
-      <body className="min-h-full bg-[#09090B] text-white font-sans selection:bg-[#D71921] selection:text-white">
+      <body className="min-h-full bg-[#141617] text-[#D4BE98] font-sans selection:bg-[#E78A4E] selection:text-[#141617]">
         {children}
       </body>
     </html>

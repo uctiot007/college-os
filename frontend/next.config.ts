@@ -1,9 +1,17 @@
 import type { NextConfig } from "next";
 
+const isDesktopExport = process.env.DESKTOP_EXPORT === "1";
+
 const nextConfig: NextConfig = {
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
+  ...(isDesktopExport
+    ? {
+        output: "export",
+        images: { unoptimized: true },
+      }
+    : {
+        cacheComponents: true,
+        partialPrefetching: true,
+      }),
   turbopack: {
     rules: {
       "*.css": {

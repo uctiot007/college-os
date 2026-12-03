@@ -59,9 +59,9 @@ function CollegeOSShell() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [backendError, setBackendError] = useState<string | null>(null);
   const [clock, setClock] = useState<string>("");
-  const [clientToday, setClientToday] = useState<string>("2026-12-01");
+  const [clientToday, setClientToday] = useState<string>("2026-12-02");
 
-  const { currentTrack, isPlaying, bars } = useMusic();
+  const { nowPlayingTitle, nowPlayingArtist, isPlaying, bars } = useMusic();
 
   const loadDashboard = useCallback(async (forceRefresh = false) => {
     try {
@@ -101,7 +101,6 @@ function CollegeOSShell() {
     };
   }, []);
 
-  // Live digital telemetry clock & client local date
   useEffect(() => {
     const update = () => {
       setClock(
@@ -122,7 +121,6 @@ function CollegeOSShell() {
     };
   }, []);
 
-  // Poll /auth/status while OAuth browser consent is active
   useEffect(() => {
     if (!dashboard?.auth.auth_in_progress) return;
     const poller = window.setInterval(async () => {
@@ -140,7 +138,6 @@ function CollegeOSShell() {
     return () => window.clearInterval(poller);
   }, [dashboard?.auth.auth_in_progress, loadDashboard]);
 
-  // Global keyboard shortcuts: Ctrl/Cmd+K & Escape
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
@@ -178,7 +175,6 @@ function CollegeOSShell() {
     await loadDashboard(true);
   };
 
-  // Mutation helpers
   const handleCreateEvent = async (payload: Omit<CalendarEvent, "id" | "created_at">) => {
     await api.createEvent(payload);
     await loadDashboard(false);
@@ -270,7 +266,7 @@ function CollegeOSShell() {
     badge: string;
     urgent?: boolean;
     icon: React.ComponentType<{ className?: string }>;
-    accent?: string;
+    isMusic?: boolean;
   }> = [
     {
       id: "coursework",
@@ -303,23 +299,23 @@ function CollegeOSShell() {
       id: "music",
       title: "Music",
       subtitle: isPlaying
-        ? `Playing: ${currentTrack.title} — ${currentTrack.artist}`
-        : "Limusic focus synth & YouTube Music radio",
-      badge: isPlaying ? "PLAYING" : "STANDBY",
+        ? `Playing: ${nowPlayingTitle} — ${nowPlayingArtist}`
+        : "Limusic YouTube Music client & focus radio",
+      badge: isPlaying ? "PLAYING" : "LIMUSIC",
       icon: Disc3,
-      accent: currentTrack.accentHex,
+      isMusic: true,
     },
   ];
 
   return (
-    <div className="dot-matrix-bg min-h-screen lg:h-screen lg:overflow-hidden text-white flex flex-col p-4 sm:p-6">
+    <div className="dot-matrix-bg min-h-screen lg:h-screen lg:overflow-hidden text-[#D4BE98] flex flex-col p-4 sm:p-6">
       {backendError && (
-        <div className="mb-3 flex items-center justify-between rounded-xl border border-[#D71921]/50 bg-[#D71921]/15 px-4 py-2 font-mono-tech text-xs text-[#ff959a]">
+        <div className="mb-3 flex items-center justify-between rounded-xl border border-[#E78A4E]/50 bg-[#E78A4E]/15 px-4 py-2 font-mono-tech text-xs text-[#E78A4E]">
           <span>BACKEND OFFLINE // {backendError}</span>
           <button
             type="button"
             onClick={() => void loadDashboard(false)}
-            className="flex items-center gap-1 rounded-full border border-white/20 px-2.5 py-0.5 text-white hover:bg-white/10"
+            className="flex items-center gap-1 rounded-full border border-[#D4BE98]/25 px-2.5 py-0.5 text-[#D4BE98] hover:bg-[#D4BE98]/10"
           >
             <RefreshCw className="h-3 w-3" /> RETRY
           </button>
@@ -364,13 +360,12 @@ function CollegeOSShell() {
 
             {/* RIGHT COLUMN (~42%): Top-Right Connection Ring + 4 Stacked Navigation Cards */}
             <div className="flex min-h-0 flex-col gap-4 lg:col-span-5">
-              {/* Top-right telemetry & Profile / Connection Ring */}
               <div className="flex items-center justify-between gap-3 pt-0.5">
                 <div className="flex items-center gap-2.5">
-                  <span className="font-dot text-sm tracking-[0.2em] text-white/90">
+                  <span className="font-dot text-sm tracking-[0.2em] text-[#D4BE98]">
                     COLLEGE-OS
                   </span>
-                  <span className="hidden sm:inline font-mono-tech text-[11px] text-[#8E8E93]">
+                  <span className="hidden sm:inline font-mono-tech text-[11px] text-[#9B8B70]">
                     {clock || "--:--:--"}
                   </span>
                 </div>
@@ -379,7 +374,7 @@ function CollegeOSShell() {
                   <button
                     type="button"
                     onClick={() => setPaletteOpen(true)}
-                    className="flex items-center gap-1.5 rounded-full border border-white/15 bg-[#121215]/90 px-3 py-1.5 font-mono-tech text-[11px] text-[#8E8E93] transition hover:border-white/35 hover:text-white"
+                    className="flex items-center gap-1.5 rounded-full border border-[#D4BE98]/20 bg-[#1B1E20]/90 px-3 py-1.5 font-mono-tech text-[11px] text-[#9B8B70] transition hover:border-[#E78A4E]/60 hover:text-[#D4BE98]"
                   >
                     <Command className="h-3 w-3" />
                     <span>K</span>
@@ -397,7 +392,6 @@ function CollegeOSShell() {
                 </div>
               </div>
 
-              {/* 4 Stacked Full-Width Horizontal Cards matching IMG_2131.jpg */}
               <div className="grid flex-1 min-h-0 grid-rows-4 gap-3.5">
                 {navCards.map((card) => {
                   const Icon = card.icon;
@@ -407,30 +401,26 @@ function CollegeOSShell() {
                       type="button"
                       onClick={() => setView(card.id)}
                       style={
-                        card.accent
-                          ? {
-                              boxShadow: isPlaying
-                                ? `inset 0 0 60px ${card.accent}1a`
-                                : undefined,
-                            }
+                        card.isMusic && isPlaying
+                          ? { boxShadow: "inset 0 0 60px rgba(231, 138, 78, 0.14)" }
                           : undefined
                       }
-                      className="dot-matrix-surface group relative flex items-center justify-between gap-4 rounded-2xl px-5 py-4 text-left transition-all duration-200 hover:border-white/40 hover:bg-[#16161b] hover:shadow-[0_0_28px_rgba(255,255,255,0.06)] active:scale-[0.995]"
+                      className="dot-matrix-surface group relative flex items-center justify-between gap-4 rounded-2xl px-5 py-4 text-left transition-all duration-200 hover:border-[#E78A4E]/60 hover:bg-[#1F2325] hover:shadow-[0_0_28px_rgba(231,138,78,0.08)] active:scale-[0.995]"
                     >
                       <div className="flex items-center gap-4 min-w-0">
-                        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/12 bg-black/50 text-white transition group-hover:border-white/30">
+                        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#D4BE98]/15 bg-[#141617]/75 text-[#D4BE98] transition group-hover:border-[#E78A4E]/50 group-hover:text-[#E78A4E]">
                           <Icon className="h-5 w-5" />
                         </div>
                         <div className="min-w-0">
                           <div className="flex items-center gap-2">
-                            <span className="font-dot text-xl sm:text-2xl tracking-wider text-white">
+                            <span className="font-dot text-xl sm:text-2xl tracking-wider text-[#D4BE98]">
                               {card.title}
                             </span>
                             {card.urgent && (
-                              <span className="h-2 w-2 rounded-full bg-[#D71921]" />
+                              <span className="h-2 w-2 rounded-full bg-[#E78A4E]" />
                             )}
                           </div>
-                          <p className="mt-0.5 truncate text-xs text-[#8E8E93]">
+                          <p className="mt-0.5 truncate text-xs text-[#9B8B70]">
                             {card.subtitle}
                           </p>
                         </div>
@@ -442,7 +432,7 @@ function CollegeOSShell() {
                             {bars.slice(0, 6).map((b, i) => (
                               <span
                                 key={i}
-                                className="w-[3px] rounded-full bg-[#D71921] transition-all duration-75"
+                                className="w-[3px] rounded-full bg-[#E78A4E] transition-all duration-75"
                                 style={{ height: `${Math.max(4, Math.round(b * 20))}px` }}
                               />
                             ))}
@@ -451,14 +441,14 @@ function CollegeOSShell() {
                           <span
                             className={`rounded-full border px-2.5 py-1 font-mono-tech text-[10px] tracking-wider ${
                               card.urgent
-                                ? "border-[#D71921]/50 bg-[#D71921]/15 text-[#ff7c82]"
-                                : "border-white/12 bg-black/50 text-[#8E8E93]"
+                                ? "border-[#E78A4E]/55 bg-[#E78A4E]/15 text-[#E78A4E]"
+                                : "border-[#D4BE98]/15 bg-[#141617]/65 text-[#9B8B70]"
                             }`}
                           >
                             {card.badge}
                           </span>
                         )}
-                        <ArrowUpRight className="h-4 w-4 text-[#8E8E93] transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-white" />
+                        <ArrowUpRight className="h-4 w-4 text-[#9B8B70] transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[#E78A4E]" />
                       </div>
                     </button>
                   );
@@ -475,31 +465,30 @@ function CollegeOSShell() {
             transition={{ duration: 0.18 }}
             className="flex flex-1 min-h-0 flex-col gap-4"
           >
-            {/* Sub-View Header Bar */}
             <header className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-4">
                 <button
                   type="button"
                   onClick={() => setView("overview")}
-                  className="flex items-center gap-2 rounded-full border border-white/15 bg-[#121215] px-3.5 py-2 font-mono-tech text-xs text-white transition hover:border-white/40"
+                  className="flex items-center gap-2 rounded-full border border-[#D4BE98]/20 bg-[#1B1E20] px-3.5 py-2 font-mono-tech text-xs text-[#D4BE98] transition hover:border-[#E78A4E]"
                 >
                   <ArrowLeft className="h-3.5 w-3.5" />
                   OVERVIEW
                 </button>
 
                 <div>
-                  <h1 className="font-dot text-2xl tracking-[0.14em] uppercase text-white leading-none">
+                  <h1 className="font-dot text-2xl tracking-[0.14em] uppercase text-[#D4BE98] leading-none">
                     {view}
                   </h1>
                   <div className="mt-1 flex flex-col gap-[2px]">
-                    <div className="h-[2px] w-28 bg-white/80" />
-                    <div className="h-[2px] w-16 bg-[#D71921]" />
+                    <div className="h-[2px] w-28 bg-[#D4BE98]/80" />
+                    <div className="h-[2px] w-16 bg-[#E78A4E]" />
                   </div>
                 </div>
               </div>
 
               <div className="flex items-center gap-2.5">
-                <div className="hidden md:flex items-center gap-1 rounded-full border border-white/12 bg-[#121215]/90 p-1 font-mono-tech text-[11px]">
+                <div className="hidden md:flex items-center gap-1 rounded-full border border-[#D4BE98]/15 bg-[#1B1E20]/90 p-1 font-mono-tech text-[11px]">
                   {(["coursework", "hobbies", "reminders", "music"] as const).map((tab) => (
                     <button
                       key={tab}
@@ -507,8 +496,8 @@ function CollegeOSShell() {
                       onClick={() => setView(tab)}
                       className={`rounded-full px-3 py-1 uppercase transition ${
                         view === tab
-                          ? "bg-white text-black font-semibold"
-                          : "text-[#8E8E93] hover:text-white"
+                          ? "bg-[#E78A4E] text-[#141617] font-semibold"
+                          : "text-[#9B8B70] hover:text-[#D4BE98]"
                       }`}
                     >
                       {tab}
@@ -519,7 +508,7 @@ function CollegeOSShell() {
                 <button
                   type="button"
                   onClick={() => setPaletteOpen(true)}
-                  className="flex items-center gap-1.5 rounded-full border border-white/15 bg-[#121215]/90 px-3 py-1.5 font-mono-tech text-[11px] text-[#8E8E93] transition hover:border-white/35 hover:text-white"
+                  className="flex items-center gap-1.5 rounded-full border border-[#D4BE98]/20 bg-[#1B1E20]/90 px-3 py-1.5 font-mono-tech text-[11px] text-[#9B8B70] transition hover:border-[#E78A4E]/60 hover:text-[#D4BE98]"
                 >
                   <Command className="h-3 w-3" />
                   <span>K</span>
@@ -544,8 +533,13 @@ function CollegeOSShell() {
                 assignments={dashboard?.assignments || []}
                 courseNotes={dashboard?.course_notes || []}
                 error={dashboard?.errors?.assignments || dashboard?.errors?.courses || null}
+                enableUrl={
+                  dashboard?.error_links?.assignments || dashboard?.error_links?.courses || null
+                }
+                isSyncing={isSyncing}
                 onSaveNote={handleSaveCourseNote}
                 onConnect={() => setAuthModalOpen(true)}
+                onRetrySync={handleRefreshSync}
               />
             )}
 
@@ -566,12 +560,15 @@ function CollegeOSShell() {
                 reminders={dashboard?.reminders || []}
                 emails={dashboard?.emails || []}
                 emailError={dashboard?.errors?.emails || null}
+                emailEnableUrl={dashboard?.error_links?.emails || null}
+                isSyncing={isSyncing}
                 onCreateReminder={handleCreateReminder}
                 onToggleReminder={handleToggleReminder}
                 onDeleteReminder={handleDeleteReminder}
                 onConvertReminderToEvent={handleConvertReminderToEvent}
                 onCreateEventFromEmail={handleCreateEventFromEmail}
                 onConnect={() => setAuthModalOpen(true)}
+                onRetrySync={handleRefreshSync}
               />
             )}
 

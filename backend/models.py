@@ -69,3 +69,56 @@ class AppMeta(Base):
 
     key: Mapped[str] = mapped_column(String(80), primary_key=True)
     value: Mapped[str] = mapped_column(String(255), nullable=False)
+
+
+class MusicPlaylist(Base):
+    __tablename__ = "music_playlists"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    name: Mapped[str] = mapped_column(String(160), nullable=False)
+    description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    cover_url: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    pinned: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class MusicPlaylistTrack(Base):
+    __tablename__ = "music_playlist_tracks"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    playlist_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
+    video_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    title: Mapped[str] = mapped_column(String(240), nullable=False)
+    artist: Mapped[str] = mapped_column(String(200), default="Unknown Artist")
+    album: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+    duration: Mapped[Optional[str]] = mapped_column(String(24), nullable=True)
+    thumbnail: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    added_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class MusicLike(Base):
+    __tablename__ = "music_likes"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    video_id: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
+    title: Mapped[str] = mapped_column(String(240), nullable=False)
+    artist: Mapped[str] = mapped_column(String(200), default="Unknown Artist")
+    album: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+    duration: Mapped[Optional[str]] = mapped_column(String(24), nullable=True)
+    thumbnail: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    liked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class MusicHistory(Base):
+    __tablename__ = "music_history"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    video_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    title: Mapped[str] = mapped_column(String(240), nullable=False)
+    artist: Mapped[str] = mapped_column(String(200), default="Unknown Artist")
+    album: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+    duration: Mapped[Optional[str]] = mapped_column(String(24), nullable=True)
+    thumbnail: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    played_seconds: Mapped[int] = mapped_column(Integer, default=0)
+    played_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)

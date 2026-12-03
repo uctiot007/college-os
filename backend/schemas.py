@@ -129,6 +129,7 @@ class AuthStatusOut(BaseModel):
     email: Optional[str] = None
     scopes: List[str] = Field(default_factory=list)
     credentials_configured: bool
+    project_id: Optional[str] = None
     auth_in_progress: bool = False
     last_error: Optional[str] = None
     auth_url: Optional[str] = None

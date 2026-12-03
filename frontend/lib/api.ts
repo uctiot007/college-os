@@ -5,13 +5,27 @@ import type {
   DashboardData,
   HobbyItem,
   HobbyTask,
+  MusicAuthStatus,
+  MusicCollectionResponse,
+  MusicHomeResponse,
+  MusicLibraryResponse,
+  MusicLyricsResponse,
+  MusicPlaylist,
+  MusicSearchResponse,
+  MusicTrack,
   ReminderItem,
 } from "./types";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+function getApiBase(): string {
+  if (process.env.NEXT_PUBLIC_API_URL) return process.env.NEXT_PUBLIC_API_URL;
+  if (typeof window !== "undefined" && window.location.port !== "3000") {
+    return window.location.origin;
+  }
+  return "http://127.0.0.1:8000";
+}
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
-  const res = await fetch(`${API_BASE}${path}`, {
+  const res = await fetch(`${getApiBase()}${path}`, {
     ...options,
     headers: {
       "Content-Type": "application/json",
@@ -111,5 +125,94 @@ export const api = {
     request<CourseNote>(`/api/classroom/notes/${encodeURIComponent(courseId)}`, {
       method: "PUT",
       body: JSON.stringify({ course_name: courseName, content }),
+    }),
+
+  // Limusic API
+  getMusicAuthStatus: () => request<MusicAuthStatus>("/api/music/auth/status"),
+  loginMusicGoogle: () =>
+    request<{ status: string; connected: boolean; message: string }>("/api/music/auth/login", {
+      method: "POST",
+    }),
+  logoutMusicGoogle: () =>
+    request<{ status: string; connected: boolean }>("/api/music/auth/logout", {
+      method: "POST",
+    }),
+  getMusicHome: (params?: string) =>
+    request<MusicHomeResponse>(
+      `/api/music/home${params ? `?params=${encodeURIComponent(params)}` : ""}`
+    ),
+  searchMusic: (q: string, filter?: string) =>
+    request<MusicSearchResponse>(
+      `/api/music/search?q=${encodeURIComponent(q)}${filter ? `&filter=${encodeURIComponent(filter)}` : ""}`
+    ),
+  getMusicCollection: (browseId: string) =>
+    request<MusicCollectionResponse>(`/api/music/collection/${encodeURIComponent(browseId)}`),
+  getMusicRadio: (videoId: string) =>
+    request<{ video_id: string; tracks: MusicTrack[] }>(
+      `/api/music/radio/${encodeURIComponent(videoId)}`
+    ),
+  getMusicLyrics: (artist: string, title: string) =>
+    request<MusicLyricsResponse>(
+      `/api/music/lyrics?artist=${encodeURIComponent(artist)}&title=${encodeURIComponent(title)}`
+    ),
+  getMusicLibrary: (refresh = false) =>
+    request<MusicLibraryResponse>(`/api/music/library${refresh ? "?refresh=true" : ""}`),
+  createMusicPlaylist: (payload: { name: string; description?: string; pinned?: boolean }) =>
+    request<MusicPlaylist>("/api/music/playlists", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateMusicPlaylist: (id: number, payload: { name?: string; pinned?: boolean }) =>
+    request<{ id: number; name: string; pinned: boolean }>(`/api/music/playlists/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  deleteMusicPlaylist: (id: number) =>
+    request<{ deleted: boolean }>(`/api/music/playlists/${id}`, {
+      method: "DELETE",
+    }),
+  addTrackToPlaylist: (playlistId: number, track: MusicTrack) =>
+    request<{ id: number; video_id: string; title: string }>(
+      `/api/music/playlists/${playlistId}/tracks`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          video_id: track.video_id || track.title,
+          title: track.title,
+          artist: track.artist,
+          album: track.album || "",
+          duration: track.duration || "",
+          thumbnail: track.thumbnail || "",
+        }),
+      }
+    ),
+  removeTrackFromPlaylist: (playlistId: number, trackId: number) =>
+    request<{ deleted: boolean }>(`/api/music/playlists/${playlistId}/tracks/${trackId}`, {
+      method: "DELETE",
+    }),
+  toggleMusicLike: (track: MusicTrack) =>
+    request<{ liked: boolean; video_id: string }>("/api/music/likes/toggle", {
+      method: "POST",
+      body: JSON.stringify({
+        video_id: track.video_id || track.title,
+        title: track.title,
+        artist: track.artist,
+        album: track.album || "",
+        duration: track.duration || "",
+        thumbnail: track.thumbnail || "",
+      }),
+    }),
+  logMusicHistory: (track: MusicTrack, playedSeconds = 30) =>
+    request<{ logged: boolean; id: number }>("/api/music/history", {
+      method: "POST",
+      body: JSON.stringify({
+        video_id: track.video_id || track.title,
+        title: track.title,
+        artist: track.artist,
+        album: track.album || "",
+        duration: track.duration || "",
+        thumbnail: track.thumbnail || "",
+        played_seconds: playedSeconds,
+      }),
     }),
 };

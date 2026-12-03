@@ -1,0 +1,63 @@
+{
+  "name": "college-os-desktop",
+  "version": "1.0.0",
+  "description": "college-os Desktop Application (macOS & Windows)",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "build:frontend": "cd ../frontend && DESKTOP_EXPORT=1 npm run build",
+    "build:sidecar": "node scripts/build-sidecar.mjs",
+    "build:mac": "npm run build:frontend && npm run build:sidecar && electron-builder --mac",
+    "build:win": "npm run build:frontend && npm run build:sidecar && electron-builder --win",
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "^35.1.5",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "com.collegeos.desktop",
+    "productName": "college-os",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../frontend/out",
+        "to": "frontend"
+      },
+      {
+        "from": "sidecar",
+        "to": "sidecar"
+      },
+      {
+        "from": "resources-api",
+        "to": "api"
+      }
+    ],
+    "mac": {
+      "category": "public.app-category.productivity",
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "darkModeSupport": true,
+      "identity": null
+    },
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    }
+  }
+}

@@ -1,9 +1,12 @@
+import os
 from pathlib import Path
 from sqlalchemy import create_engine
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
 BASE_DIR = Path(__file__).resolve().parent
-DB_PATH = BASE_DIR / "college_os.db"
+DATA_DIR = Path(os.environ.get("COLLEGE_OS_DATA_DIR") or BASE_DIR).expanduser().resolve()
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+DB_PATH = DATA_DIR / "college_os.db"
 DATABASE_URL = f"sqlite:///{DB_PATH}"
 
 engine = create_engine(

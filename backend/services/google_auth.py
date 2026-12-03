@@ -1,7 +1,13 @@
 import json
+import os
+import sys
 import threading
 from pathlib import Path
 from typing import Optional
+
+# Google's OAuth server normalizes equivalent Classroom scopes (e.g. coursework.me.readonly
+# -> student-submissions.me.readonly); relax oauthlib's strict string-equality scope check.
+os.environ.setdefault("OAUTHLIB_RELAX_TOKEN_SCOPE", "1")
 
 from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
@@ -9,12 +15,35 @@ from google_auth_oauthlib.flow import InstalledAppFlow
 from googleapiclient.discovery import build
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-CREDENTIALS_PATH = BASE_DIR.parent / "api" / "classroom_api.json"
-TOKEN_PATH = BASE_DIR / "token.json"
+DATA_DIR = Path(os.environ.get("COLLEGE_OS_DATA_DIR") or BASE_DIR).expanduser().resolve()
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+
+
+def _resolve_api_dir() -> Path:
+    user_api = DATA_DIR / "api"
+    if user_api.is_dir() and any(user_api.glob("*.json")):
+        return user_api
+    env_dir = os.environ.get("COLLEGE_OS_API_DIR")
+    if env_dir:
+        return Path(env_dir).expanduser().resolve()
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass and (Path(meipass) / "api").exists():
+        return Path(meipass) / "api"
+    return BASE_DIR.parent / "api"
+
+
+API_DIR = _resolve_api_dir()
+_NEW_CLIENT_PATH = (
+    API_DIR
+    / "gclassroom_client_secret_111291616041-snioef5o0tu3pmpg9cb30hdkhog1f8fi.apps.googleusercontent.com.json"
+)
+CREDENTIALS_PATH = (
+    _NEW_CLIENT_PATH if _NEW_CLIENT_PATH.exists() else (API_DIR / "classroom_api.json")
+)
+TOKEN_PATH = DATA_DIR / "token.json"
 
 SCOPES = [
     "https://www.googleapis.com/auth/classroom.courses.readonly",
-    "https://www.googleapis.com/auth/classroom.coursework.me.readonly",
     "https://www.googleapis.com/auth/classroom.student-submissions.me.readonly",
     "https://www.googleapis.com/auth/gmail.readonly",
 ]
@@ -29,6 +58,17 @@ def credentials_configured() -> bool:
     return CREDENTIALS_PATH.exists()
 
 
+def get_project_id() -> Optional[str]:
+    if not CREDENTIALS_PATH.exists():
+        return None
+    try:
+        raw = json.loads(CREDENTIALS_PATH.read_text(encoding="utf-8"))
+        info = raw.get("installed") or raw.get("web") or {}
+        return info.get("project_id")
+    except Exception:
+        return None
+
+
 def get_credentials() -> Optional[Credentials]:
     """Load credentials from token.json and refresh if expired."""
     global _cached_email
@@ -40,7 +80,17 @@ def get_credentials() -> Optional[Credentials]:
     except Exception:
         return None
 
-    if not creds or not set(SCOPES).issubset(creds.scopes or []):
+    granted = set(creds.scopes or [])
+    has_courses = "https://www.googleapis.com/auth/classroom.courses.readonly" in granted
+    has_gmail = "https://www.googleapis.com/auth/gmail.readonly" in granted
+    has_coursework = bool(
+        granted
+        & {
+            "https://www.googleapis.com/auth/classroom.student-submissions.me.readonly",
+            "https://www.googleapis.com/auth/classroom.coursework.me.readonly",
+        }
+    )
+    if not creds or not (has_courses and has_gmail and has_coursework):
         return None
 
     if creds and creds.valid:
@@ -84,6 +134,7 @@ def get_auth_status() -> dict:
         "email": email,
         "scopes": scopes,
         "credentials_configured": credentials_configured(),
+        "project_id": get_project_id(),
         "auth_in_progress": _auth_in_progress,
         "last_error": _last_auth_error,
     }
@@ -98,7 +149,7 @@ def _run_flow_worker() -> None:
             open_browser=True,
             timeout_seconds=180,
             access_type="offline",
-            prompt="consent",
+            prompt="select_account consent",
             success_message=(
                 "college-os connected successfully! You may close this browser tab and return to the app."
             ),

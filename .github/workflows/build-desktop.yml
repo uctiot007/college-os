@@ -1,0 +1,72 @@
+name: Build Desktop Installers (macOS & Windows)
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            platform: mac
+          - os: windows-latest
+            platform: win
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install Python dependencies & PyInstaller (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          python -m venv backend/venv
+          ./backend/venv/bin/pip install --upgrade pip
+          ./backend/venv/bin/pip install -r backend/requirements.txt pyinstaller
+
+      - name: Install Python dependencies & PyInstaller (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          python -m venv backend/venv
+          .\backend\venv\Scripts\pip install --upgrade pip
+          .\backend\venv\Scripts\pip install -r backend/requirements.txt pyinstaller
+
+      - name: Install frontend & desktop dependencies
+        run: |
+          cd frontend && npm ci
+          cd ../desktop && npm install
+
+      - name: Build macOS DMG
+        if: runner.os == 'macOS'
+        run: |
+          cd desktop
+          npm run build:mac
+
+      - name: Build Windows Installer & Portable EXE
+        if: runner.os == 'Windows'
+        run: |
+          cd desktop
+          npm run build:win
+
+      - name: Upload Desktop Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: college-os-${{ matrix.platform }}
+          path: |
+            desktop/dist/*.dmg
+            desktop/dist/*.zip
+            desktop/dist/*.exe
