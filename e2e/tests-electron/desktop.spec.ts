@@ -94,6 +94,16 @@ test("desktop app boots securely, talks to its backend and runs Shield", async (
   await win.screenshot({ path: "screens/desktop-app.png" });
 
   step("screenshot taken");
-  await app.close();
-  step("closed");
+  // Quitting must finish promptly. If it doesn't, show which processes are still alive.
+  const proc = app.process();
+  const closed = await Promise.race([
+    app.close().then(() => true),
+    new Promise<boolean>((r) => setTimeout(() => r(false), 15_000)),
+  ]);
+  step(closed ? "closed" : "still running after 15s");
+  if (!closed) {
+    console.log(require("child_process").execSync("ps -eo pid,ppid,stat,etime,args | grep -Ei 'electron|python|desktop_entry|college' | grep -v grep || true").toString());
+    proc.kill("SIGKILL");
+  }
+  expect(closed).toBe(true);
 });
