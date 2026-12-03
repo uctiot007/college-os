@@ -31,6 +31,7 @@ import { Constellation } from "./Constellation";
 import { SettingsPanel } from "./SettingsPanel";
 import { SetupWizard } from "./SetupWizard";
 import { FocusButton, FocusProvider } from "./FocusSession";
+import { InfiniteRail } from "./InfiniteRail";
 import { TiltCard } from "./TiltCard";
 import { CommandPalette } from "./CommandPalette";
 import { ConnectionRing } from "./ConnectionRing";
@@ -604,15 +605,14 @@ function CollegeOSShell() {
                       </div>
                     )}
                   </section>
-                  {/* The four sections scroll past in an endless loop; hover or focus pauses it. */}
-                  <div className="cos-marquee" data-testid="nav-rail">
-                    <div className="cos-marquee-track">
-                      {navCards.map((c) => renderNavCard(c, true))}
-                      <div className="cos-marquee-clone" aria-hidden="true" inert>
-                        {navCards.map((c) => renderNavCard(c, true, true))}
-                      </div>
-                    </div>
-                  </div>
+                  {/* The four sections loop endlessly; scroll them by hand with a touchpad, wheel or drag. */}
+                  <InfiniteRail
+                    testId="nav-rail"
+                    motion={motionSetting}
+                    clone={navCards.map((c) => renderNavCard(c, true, true))}
+                  >
+                    {navCards.map((c) => renderNavCard(c, true))}
+                  </InfiniteRail>
                 </>
               ) : (
                 <div className="grid flex-1 min-h-0 grid-rows-4 gap-3.5">{navCards.map((c) => renderNavCard(c, false))}</div>

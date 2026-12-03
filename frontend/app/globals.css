@@ -100,37 +100,21 @@ body {
   50% { transform: translate3d(0, -4px, 0); }
 }
 
-/* Endless card rail: two copies of the cards slide left; the second copy takes the first one's
-   place so the loop has no seam. Each card carries its own right margin so -50% is exact. */
+/* Endless card rail (InfiniteRail): two copies of the cards; JS moves the track and wraps the
+   offset at one copy's width, so it loops forever in both directions. */
 .cos-marquee {
   position: relative;
   overflow: hidden;
   padding: 4px 0;
+  cursor: grab;
   -webkit-mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent);
   mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent);
 }
+.cos-marquee:active { cursor: grabbing; }
 .cos-marquee-track {
   display: flex;
   width: max-content;
-  animation: cos-marquee 32s linear infinite;
-}
-.cos-marquee-clone { display: contents; }
-.cos-marquee:hover .cos-marquee-track,
-.cos-marquee:focus-within .cos-marquee-track { animation-play-state: paused; }
-@keyframes cos-marquee {
-  from { transform: translate3d(0, 0, 0); }
-  to { transform: translate3d(-50%, 0, 0); }
-}
-[data-cos-motion="reduced"] .cos-marquee,
-[data-cos-motion="off"] .cos-marquee { overflow-x: auto; -webkit-mask-image: none; mask-image: none; }
-[data-cos-motion="reduced"] .cos-marquee-track,
-[data-cos-motion="off"] .cos-marquee-track { animation: none; }
-[data-cos-motion="reduced"] .cos-marquee-clone,
-[data-cos-motion="off"] .cos-marquee-clone { display: none; }
-@media (prefers-reduced-motion: reduce) {
-  .cos-marquee { overflow-x: auto; }
-  .cos-marquee-track { animation: none; }
-  .cos-marquee-clone { display: none; }
+  will-change: transform;
 }
 
 /* Meditation breathing guide: 4 s in, 4 s out. */

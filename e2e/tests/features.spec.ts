@@ -28,26 +28,58 @@ test("constellation: the cursor works as a lens and relaxes when it leaves", asy
   expect(errors).toEqual([]);
 });
 
-test("nav cards loop endlessly, pause on hover, and each section exists once for assistive tech", async ({ page }) => {
+test("nav cards loop endlessly, scroll by wheel/touchpad/drag both ways, and exist once for assistive tech", async ({ page }) => {
+  const errors = watchErrors(page);
   await openApp(page);
   for (const id of ["coursework", "hobbies", "reminders", "music"]) {
     await expect(page.getByTestId(`nav-${id}`)).toHaveCount(1);
   }
-  const track = page.getByTestId("nav-rail").locator(".cos-marquee-track");
-  const x = () => track.evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).m41);
-  const a = await x();
-  await page.waitForTimeout(700);
-  const b = await x();
-  expect(b).toBeLessThan(a); // moving left
+  const rail = page.getByTestId("nav-rail");
+  const track = rail.locator(".cos-marquee-track");
+  const off = async () => Number(await track.getAttribute("data-offset"));
+  const copyWidth = await rail.locator(".cos-marquee-track > div").first().evaluate((el) => (el as HTMLElement).offsetWidth);
 
-  await page.getByTestId("nav-rail").hover();
-  const c = await x();
+  // Drifts on its own while the pointer is elsewhere.
+  await page.mouse.move(10, 10);
+  const a = await off();
+  await page.waitForTimeout(700);
+  expect(await off()).not.toBe(a);
+
+  // Hover pauses the drift.
+  const box = (await rail.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.waitForTimeout(150);
+  const b = await off();
   await page.waitForTimeout(500);
-  expect(Math.abs((await x()) - c)).toBeLessThan(0.5); // paused
+  expect(Math.abs((await off()) - b)).toBeLessThan(0.5);
+
+  // Touchpad (horizontal) and mouse wheel (vertical) both scroll it, and the page does not scroll.
+  await page.mouse.wheel(120, 0);
+  await page.waitForTimeout(100);
+  const c = await off();
+  expect((c - b + copyWidth) % copyWidth).toBeCloseTo(120, 0);
+  await page.mouse.wheel(0, 200);
+  await page.waitForTimeout(100);
+  expect(((await off()) - c + copyWidth) % copyWidth).toBeCloseTo(200, 0);
+
+  // Backwards past the start wraps around instead of stopping.
+  for (let i = 0; i < 12; i++) await page.mouse.wheel(-300, 0);
+  await page.waitForTimeout(100);
+  const d = await off();
+  expect(d).toBeGreaterThanOrEqual(0);
+  expect(d).toBeLessThan(copyWidth);
+
+  // Dragging scrolls too, and doesn't open a card.
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 - 150, box.y + box.height / 2, { steps: 8 });
+  await page.mouse.up();
+  await expect(page.getByTestId("greeting")).toBeVisible(); // still on the overview
 
   // The duplicate copy is hidden from keyboard and screen readers.
-  await expect(page.locator(".cos-marquee-clone")).toHaveAttribute("aria-hidden", "true");
+  await expect(rail.locator(".cos-marquee-track > div").nth(1)).toHaveAttribute("aria-hidden", "true");
   await page.screenshot({ path: "screens/nav-rail.png" });
+  expect(errors).toEqual([]);
 });
 
 test("focus session: stopwatch, custom pomodoro with phase change, meditation timer", async ({ page }) => {
