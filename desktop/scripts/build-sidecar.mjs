@@ -96,7 +96,7 @@ const args = [
   "--hidden-import",
   "services.google_sync",
   "--hidden-import",
-  "services.yt_auth",
+  "services.ytm_session",
   "--hidden-import",
   "services.ytmusic",
   "--hidden-import",

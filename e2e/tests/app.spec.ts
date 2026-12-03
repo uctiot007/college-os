@@ -191,7 +191,7 @@ test.describe("personalisation", () => {
 });
 
 test.describe("music", () => {
-  test("lyrics preview shows upcoming lines and the visible mini player appears", async ({ page }) => {
+  test("lyrics preview shows upcoming lines; the player stays hidden unless video mode is on", async ({ page }) => {
     // Deterministic music data (no live YouTube calls in tests).
     await page.route("**/api/music/home**", (route) =>
       route.fulfill({
@@ -247,11 +247,19 @@ test.describe("music", () => {
     await expect(preview.getByText("Third line after that")).toBeVisible();
     await expect(preview.getByText("Fourth line stays hidden")).toHaveCount(0);
 
-    const mini = page.getByTestId("yt-mini-player");
-    await expect(mini).toHaveClass(/opacity-100/);
-    const box = await mini.boundingBox();
-    expect(box!.width).toBeGreaterThanOrEqual(200);
-    expect(box!.height).toBeGreaterThanOrEqual(200);
+    // No mini player: the YouTube player is hidden while listening.
+    const host = page.getByTestId("yt-player-host");
+    await expect(host).toHaveClass(/opacity-0/);
+    expect((await host.boundingBox())?.width ?? 0).toBeLessThanOrEqual(1);
     await page.screenshot({ path: "screens/music-lyrics.png" });
+
+    // Video mode shows the same player inside the deck, in place of the disc.
+    await page.getByRole("button", { name: /YT VIDEO/ }).click();
+    const slot = page.getByTestId("video-slot");
+    await expect(slot).toBeVisible();
+    await expect(host).not.toHaveClass(/opacity-0/);
+    const [hb, sb] = [await host.boundingBox(), await slot.boundingBox()];
+    expect(Math.abs(hb!.x - sb!.x)).toBeLessThan(2);
+    expect(Math.abs(hb!.width - sb!.width)).toBeLessThan(2);
   });
 });

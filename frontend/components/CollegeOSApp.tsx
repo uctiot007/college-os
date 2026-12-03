@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowLeft,
@@ -14,7 +14,7 @@ import {
   Settings2,
   Shield,
 } from "lucide-react";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import type {
   AuthStatus,
   CalendarEvent,
@@ -88,43 +88,70 @@ function CollegeOSShell() {
 
   const { nowPlayingTitle, nowPlayingArtist, isPlaying, bars } = useMusic();
 
+  // Every dashboard load gets a sequence number. A slow full sync that finishes after a
+  // quicker reload (for example after a delete) must not put deleted items back on screen.
+  const dashSeq = useRef(0);
+  const [staleBump, setStaleBump] = useState(0);
+  const [notice, setNotice] = useState<string | null>(null);
+
   const loadDashboard = useCallback(async (forceRefresh = false, localOnly = false) => {
+    const seq = ++dashSeq.current;
     try {
       const data = await api.getDashboard(forceRefresh, localOnly);
+      if (seq !== dashSeq.current) {
+        // Superseded. If this was a Google sync, its fresh data is now cached on the
+        // backend, so pull it in with a quick local reload.
+        if (!localOnly) setStaleBump((n) => n + 1);
+        return;
+      }
       setDashboard(data);
       setBackendError(null);
     } catch (err) {
+      if (seq !== dashSeq.current) return;
       setBackendError(
         err instanceof Error ? err.message : "Failed to connect to college-os backend"
       );
     } finally {
-      setLoading(false);
-      setIsSyncing(false);
+      if (seq === dashSeq.current) {
+        setLoading(false);
+        setIsSyncing(false);
+      }
     }
   }, []);
 
   useEffect(() => {
-    let active = true;
-    api
-      .getDashboard(false)
-      .then((data) => {
-        if (!active) return;
-        setDashboard(data);
-        setBackendError(null);
-      })
-      .catch((err) => {
-        if (!active) return;
-        setBackendError(
-          err instanceof Error ? err.message : "Failed to connect to college-os backend"
-        );
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- state is only set after the fetch resolves
+    void loadDashboard(false, staleBump > 0);
+  }, [loadDashboard, staleBump]);
+
+  useEffect(() => {
+    if (!notice) return;
+    const t = window.setTimeout(() => setNotice(null), 5000);
+    return () => window.clearTimeout(t);
+  }, [notice]);
+
+  /**
+   * Run a change against the local backend: apply it on screen straight away, report
+   * failures in a notice instead of crashing, and reload local data afterwards.
+   * A 404 on delete means the item is already gone, which is what the user wanted.
+   */
+  const mutate = useCallback(
+    async (
+      action: () => Promise<unknown>,
+      optimistic?: (d: DashboardData) => DashboardData,
+      opts?: { ignoreNotFound?: boolean }
+    ) => {
+      if (optimistic) setDashboard((prev) => (prev ? optimistic(prev) : prev));
+      try {
+        await action();
+      } catch (err) {
+        const gone = opts?.ignoreNotFound && err instanceof ApiError && err.status === 404;
+        if (!gone) setNotice(err instanceof Error ? err.message : "Something went wrong");
+      }
+      await loadDashboard(false, true);
+    },
+    [loadDashboard]
+  );
 
   useEffect(() => {
     const update = () => {
@@ -214,106 +241,110 @@ function CollegeOSShell() {
   }, [paletteOpen, authModalOpen, settingsOpen, setupOpen, view, openSettings]);
 
   const handleConnectGoogle = async () => {
-    const res = await api.loginGoogle();
-    if (res.connected) {
-      await loadDashboard(true);
-      return;
+    try {
+      const res = await api.loginGoogle();
+      if (res.connected) {
+        await loadDashboard(true);
+        return;
+      }
+      const status = await api.getAuthStatus();
+      setDashboard((prev) => (prev ? { ...prev, auth: status } : prev));
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : "Could not start Google sign-in");
     }
-    const status = await api.getAuthStatus();
-    setDashboard((prev) => (prev ? { ...prev, auth: status } : prev));
   };
 
   const handleDisconnectGoogle = async () => {
-    await api.logoutGoogle();
+    try {
+      await api.logoutGoogle();
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : "Could not disconnect Google");
+    }
     await loadDashboard(true);
   };
 
   const handleRefreshSync = async () => {
     setIsSyncing(true);
-    await api.refreshSync();
+    try {
+      await api.refreshSync();
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : "Sync failed");
+    }
     await loadDashboard(true);
   };
 
-  const handleCreateEvent = async (payload: Omit<CalendarEvent, "id" | "created_at">) => {
-    await api.createEvent(payload);
-    await loadDashboard(false, true);
-  };
+  const withoutReminder = (d: DashboardData, id: number): DashboardData => ({
+    ...d,
+    reminders: d.reminders.filter((r) => r.id !== id),
+    today_reminders: d.today_reminders.filter((r) => r.id !== id),
+  });
 
-  const handleDeleteEvent = async (id: number) => {
-    await api.deleteEvent(id);
-    await loadDashboard(false, true);
-  };
+  const handleCreateEvent = (payload: Omit<CalendarEvent, "id" | "created_at">) =>
+    mutate(() => api.createEvent(payload));
 
-  const handleCreateReminder = async (payload: Omit<ReminderItem, "id" | "created_at">) => {
-    await api.createReminder(payload);
-    await loadDashboard(false, true);
-  };
+  const handleDeleteEvent = (id: number) =>
+    mutate(
+      () => api.deleteEvent(id),
+      (d) => ({ ...d, events: d.events.filter((e) => e.id !== id) }),
+      { ignoreNotFound: true }
+    );
 
-  const handleToggleReminder = async (id: number, completed: boolean) => {
-    await api.updateReminder(id, { completed });
-    await loadDashboard(false, true);
-  };
+  const handleCreateReminder = (payload: Omit<ReminderItem, "id" | "created_at">) =>
+    mutate(() => api.createReminder(payload));
 
-  const handleDeleteReminder = async (id: number) => {
-    await api.deleteReminder(id);
-    await loadDashboard(false, true);
-  };
+  const handleToggleReminder = (id: number, completed: boolean) =>
+    mutate(
+      () => api.updateReminder(id, { completed }),
+      (d) => {
+        const flip = (r: ReminderItem) => (r.id === id ? { ...r, completed } : r);
+        return { ...d, reminders: d.reminders.map(flip), today_reminders: d.today_reminders.map(flip) };
+      }
+    );
 
-  const handleConvertReminderToEvent = async (id: number) => {
-    await api.convertReminderToEvent(id);
-    await loadDashboard(false, true);
-  };
+  const handleDeleteReminder = (id: number) =>
+    mutate(() => api.deleteReminder(id), (d) => withoutReminder(d, id), { ignoreNotFound: true });
 
-  const handleCreateEventFromEmail = async (email: CollegeEmail) => {
-    await api.createEvent({
-      title: email.subject,
-      date: dashboard?.today || clientToday,
-      time: "09:00",
-      category: "deadline",
-      location: "College Notice",
-      description: email.snippet,
-    });
-    await loadDashboard(false, true);
-  };
+  // Converting copies the reminder into the calendar; the reminder itself stays.
+  const handleConvertReminderToEvent = (id: number) => mutate(() => api.convertReminderToEvent(id));
 
-  const handleCreateHobby = async (payload: {
+  const handleCreateEventFromEmail = (email: CollegeEmail) =>
+    mutate(() =>
+      api.createEvent({
+        title: email.subject,
+        date: dashboard?.today || clientToday,
+        time: "09:00",
+        category: "deadline",
+        location: "College Notice",
+        description: email.snippet,
+      })
+    );
+
+  const handleCreateHobby = (payload: {
     name: string;
     category: string;
     target_per_week: number;
     status: string;
     notes?: string;
     tasks?: HobbyTask[];
-  }) => {
-    await api.createHobby(payload);
-    await loadDashboard(false, true);
-  };
+  }) => mutate(() => api.createHobby(payload));
 
-  const handleCheckinHobby = async (id: number) => {
-    await api.checkinHobby(id);
-    await loadDashboard(false, true);
-  };
+  const handleCheckinHobby = (id: number) => mutate(() => api.checkinHobby(id));
 
-  const handleUpdateHobby = async (
-    id: number,
-    payload: Partial<Omit<HobbyItem, "id" | "created_at">>
-  ) => {
-    await api.updateHobby(id, payload);
-    await loadDashboard(false, true);
-  };
+  const handleUpdateHobby = (id: number, payload: Partial<Omit<HobbyItem, "id" | "created_at">>) =>
+    mutate(
+      () => api.updateHobby(id, payload),
+      (d) => ({ ...d, hobbies: d.hobbies.map((h) => (h.id === id ? { ...h, ...payload } : h)) })
+    );
 
-  const handleDeleteHobby = async (id: number) => {
-    await api.deleteHobby(id);
-    await loadDashboard(false, true);
-  };
+  const handleDeleteHobby = (id: number) =>
+    mutate(
+      () => api.deleteHobby(id),
+      (d) => ({ ...d, hobbies: d.hobbies.filter((h) => h.id !== id) }),
+      { ignoreNotFound: true }
+    );
 
-  const handleSaveCourseNote = async (
-    courseId: string,
-    courseName: string,
-    content: string
-  ) => {
-    await api.upsertCourseNote(courseId, courseName, content);
-    await loadDashboard(false, true);
-  };
+  const handleSaveCourseNote = (courseId: string, courseName: string, content: string) =>
+    mutate(() => api.upsertCourseNote(courseId, courseName, content));
 
   const auth = dashboard?.auth || DEFAULT_AUTH;
   const today = dashboard?.today || clientToday;
@@ -359,8 +390,8 @@ function CollegeOSShell() {
       title: "Music",
       subtitle: isPlaying
         ? `Playing: ${nowPlayingTitle} — ${nowPlayingArtist}`
-        : "Limusic YouTube Music client & focus radio",
-      badge: isPlaying ? "PLAYING" : "LIMUSIC",
+        : "YouTube Music client & focus radio",
+      badge: isPlaying ? "PLAYING" : "",
       icon: Disc3,
       isMusic: true,
     },
@@ -451,7 +482,7 @@ function CollegeOSShell() {
                 <span key={i} className="w-[3px] rounded-full bg-cos-accent transition-all duration-75" style={{ height: `${Math.max(4, Math.round(b * 20))}px` }} />
               ))}
             </div>
-          ) : (
+          ) : card.badge ? (
             <span
               className={`rounded-full border px-2 py-0.5 font-mono-tech text-[10px] tracking-wider ${
                 card.urgent ? "border-cos-accent/55 bg-cos-accent/15 text-cos-accent" : "border-cos-fg/15 bg-cos-bg/65 text-cos-muted"
@@ -459,7 +490,7 @@ function CollegeOSShell() {
             >
               {card.badge}
             </span>
-          )}
+          ) : null}
           {!compact && (
             <ArrowUpRight className="h-4 w-4 text-cos-muted transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-cos-accent" />
           )}
@@ -700,6 +731,29 @@ function CollegeOSShell() {
         }}
         initialQuery={settingsQuery}
       />
+
+      <AnimatePresence>
+        {notice && (
+          <motion.div
+            role="alert"
+            data-testid="notice"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 12 }}
+            className="fixed bottom-6 left-1/2 z-[80] flex max-w-md -translate-x-1/2 items-center gap-3 rounded-2xl border border-cos-accent/40 bg-cos-surface/95 px-4 py-2.5 text-xs text-cos-fg shadow-xl backdrop-blur"
+          >
+            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-cos-accent" />
+            <span className="min-w-0 flex-1">{notice}</span>
+            <button
+              type="button"
+              onClick={() => setNotice(null)}
+              className="font-mono-tech text-[10px] uppercase text-cos-muted hover:text-cos-accent"
+            >
+              Dismiss
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <SetupWizard
         open={setupOpen}

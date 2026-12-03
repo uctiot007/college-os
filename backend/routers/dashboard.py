@@ -26,6 +26,13 @@ def get_dashboard(
     today_str = date.today().isoformat()
     auth = get_auth_status()
 
+    stale_ok = local_only and not refresh
+    courses_res = get_courses(force_refresh=refresh, allow_stale=stale_ok)
+    assignments_res = get_assignments(force_refresh=refresh, allow_stale=stale_ok)
+    emails_res = get_college_emails(force_refresh=refresh, allow_stale=stale_ok)
+
+    # Read local data after the (possibly slow) Google calls so the response reflects
+    # any edit or delete made while the sync was running.
     events = db.query(Event).order_by(Event.date.asc(), Event.time.asc()).all()
     reminders = (
         db.query(Reminder)
@@ -34,11 +41,6 @@ def get_dashboard(
     )
     hobbies = db.query(Hobby).order_by(Hobby.status.asc(), Hobby.id.asc()).all()
     course_notes = db.query(CourseNote).all()
-
-    stale_ok = local_only and not refresh
-    courses_res = get_courses(force_refresh=refresh, allow_stale=stale_ok)
-    assignments_res = get_assignments(force_refresh=refresh, allow_stale=stale_ok)
-    emails_res = get_college_emails(force_refresh=refresh, allow_stale=stale_ok)
 
     today_reminders = [
         ReminderOut.model_validate(r).model_dump()

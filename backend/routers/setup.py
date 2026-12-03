@@ -2,7 +2,7 @@
 from fastapi import APIRouter, HTTPException
 
 from schemas import OAuthClientPayload
-from services import google_auth, yt_auth
+from services import google_auth, ytm_session
 from services.google_sync import clear_google_cache
 from services.oauth_client import (
     clear_client_config,
@@ -17,7 +17,7 @@ router = APIRouter(prefix="/api/setup", tags=["setup"])
 
 def _status() -> dict:
     google = google_auth.get_auth_status()
-    yt = yt_auth.get_yt_auth_status()
+    yt = ytm_session.status()
     return {
         "client_configured": client_source() is not None,
         "client_source": client_source(),
@@ -25,8 +25,9 @@ def _status() -> dict:
         "project_id": get_project_id(),
         "google_connected": google["connected"],
         "google_email": google["email"],
-        "youtube_connected": yt["connected"],
-        "youtube_channel": yt["channel_title"],
+        "google_last_error": google.get("last_error"),
+        "youtube_connected": yt["signed_in"],
+        "youtube_channel": yt["account_name"],
     }
 
 
@@ -40,9 +41,9 @@ def import_client(payload: OAuthClientPayload):
     ok, err, _ = save_client_config(payload.client_json)
     if not ok:
         raise HTTPException(status_code=422, detail=err)
-    # A new client invalidates tokens minted by the old one.
+    # A new client invalidates tokens minted by the old one. YouTube Music has its own
+    # sign-in that does not depend on the Google app, so it stays.
     google_auth.logout()
-    yt_auth.logout_yt()
     clear_google_cache()
     return _status()
 
@@ -50,7 +51,6 @@ def import_client(payload: OAuthClientPayload):
 @router.delete("/client")
 def remove_client():
     google_auth.logout()
-    yt_auth.logout_yt()
     clear_client_config()
     clear_google_cache()
     return _status()

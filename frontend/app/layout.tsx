@@ -19,7 +19,7 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "college-os — Nothing × Limusic Academic Workspace",
+  title: "college-os — Nothing Academic Workspace",
   description:
     "Unified academic command center integrating Google Classroom, Gmail, Calendar, Hobbies, Reminders, and Focus Music.",
 };

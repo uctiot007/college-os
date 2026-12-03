@@ -121,8 +121,8 @@ export function CommandPalette({
       },
       {
         id: "nav-music",
-        label: "Open Limusic Studio",
-        hint: isPlaying ? nowPlayingTitle : "LIMUSIC",
+        label: "Open Music",
+        hint: isPlaying ? nowPlayingTitle : "",
         icon: Disc3,
         run: () => onNavigate("music"),
       },

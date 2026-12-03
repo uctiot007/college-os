@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { CheckCircle2, Circle, ExternalLink, KeyRound, Loader2, Music2, School, Trash2, Upload, X } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
+import { useYouTubeMusicSignIn } from "./YouTubeMusicSignIn";
 import type { SetupStatus } from "@/lib/types";
 
 interface SetupWizardProps {
@@ -16,7 +17,6 @@ const LINKS = {
   newProject: "https://console.cloud.google.com/projectcreate",
   classroomApi: "https://console.cloud.google.com/apis/library/classroom.googleapis.com",
   gmailApi: "https://console.cloud.google.com/apis/library/gmail.googleapis.com",
-  youtubeApi: "https://console.cloud.google.com/apis/library/youtube.googleapis.com",
   consent: "https://console.cloud.google.com/auth/overview",
   clients: "https://console.cloud.google.com/auth/clients",
 };
@@ -102,11 +102,16 @@ export function SetupWizard({ open, onClose, onChanged }: SetupWizardProps) {
     }
   };
 
-  const connect = async (which: "google" | "youtube") => {
+  const ytm = useYouTubeMusicSignIn(async () => {
+    await refresh();
+    onChanged();
+  });
+
+  const connect = async (which: "google") => {
     setBusy(which);
     setError(null);
     try {
-      const res = which === "google" ? await api.loginGoogle() : await api.loginMusicGoogle();
+      const res = await api.loginGoogle();
       if (res.status === "error") setError(res.message);
     } catch (e) {
       setError(e instanceof ApiError ? e.detail : String(e));
@@ -117,11 +122,10 @@ export function SetupWizard({ open, onClose, onChanged }: SetupWizardProps) {
     }
   };
 
-  const disconnect = async (which: "google" | "youtube") => {
+  const disconnect = async (which: "google") => {
     setBusy(which);
     try {
-      if (which === "google") await api.logoutGoogle();
-      else await api.logoutMusicGoogle();
+      await api.logoutGoogle();
     } finally {
       setBusy(null);
       void refresh();
@@ -169,8 +173,7 @@ export function SetupWizard({ open, onClose, onChanged }: SetupWizardProps) {
               <Step n={1} done={clientReady} title="Create your Google Cloud app (about 10 minutes, once)">
                 <p>
                   <Ext href={LINKS.newProject}>Create a project</Ext>, then enable the{" "}
-                  <Ext href={LINKS.classroomApi}>Classroom API</Ext>, <Ext href={LINKS.gmailApi}>Gmail API</Ext> and{" "}
-                  <Ext href={LINKS.youtubeApi}>YouTube Data API v3</Ext>.
+                  <Ext href={LINKS.classroomApi}>Classroom API</Ext> and <Ext href={LINKS.gmailApi}>Gmail API</Ext>.
                 </p>
                 <p className="mt-1">
                   On the <Ext href={LINKS.consent}>OAuth consent screen</Ext> choose External and add your own email.
@@ -248,18 +251,39 @@ export function SetupWizard({ open, onClose, onChanged }: SetupWizardProps) {
                   onConnect={() => connect("google")}
                   onDisconnect={() => disconnect("google")}
                 />
+                {status?.google_last_error && (
+                  <p className="mt-2 text-[11px] text-cos-accent">
+                    Last sign-in failed: {status.google_last_error}. If Google said &quot;Access blocked&quot;, add this
+                    account as a test user on the consent screen, or publish the app.
+                  </p>
+                )}
               </Step>
 
-              <Step n={4} done={Boolean(status?.youtube_connected)} title="Connect YouTube Music (optional)">
+              <Step n={4} done={Boolean(status?.youtube_connected)} title="Sign in to YouTube Music (optional, any account)">
+                <p className="mb-2">
+                  Music has its own sign-in on music.youtube.com, so it can be your personal account even if
+                  Classroom uses your college one. It does not need the Google Cloud app.
+                </p>
                 <AccountRow
                   icon={<Music2 className="h-3.5 w-3.5" />}
                   connected={Boolean(status?.youtube_connected)}
-                  label={status?.youtube_channel || "Read-only: your playlists and liked music"}
-                  disabled={!clientReady || busy !== null}
-                  busy={busy === "youtube"}
-                  onConnect={() => connect("youtube")}
-                  onDisconnect={() => disconnect("youtube")}
+                  label={status?.youtube_channel || "Your liked songs and playlists from YouTube Music"}
+                  disabled={busy !== null || ytm.busy}
+                  busy={ytm.busy}
+                  onConnect={() => void ytm.signIn()}
+                  onDisconnect={() => void ytm.signOut()}
                 />
+                {status?.youtube_connected && (
+                  <button
+                    type="button"
+                    onClick={() => void ytm.signIn()}
+                    className="mt-2 font-mono-tech text-[11px] text-cos-muted underline underline-offset-4 hover:text-cos-accent"
+                  >
+                    Switch account
+                  </button>
+                )}
+                {ytm.error && <p className="mt-2 text-[11px] text-cos-accent">{ytm.error}</p>}
+                {ytm.dialog}
               </Step>
             </ol>
 

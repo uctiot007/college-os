@@ -10,7 +10,7 @@
     "build:mac": "npm run build:frontend && npm run build:sidecar && electron-builder --mac",
     "build:win": "npm run build:frontend && npm run build:sidecar && electron-builder --win",
     "start": "electron .",
-    "test": "node --test test/"
+    "test": "node --test"
   },
   "devDependencies": {
     "electron": "^45.6.0",

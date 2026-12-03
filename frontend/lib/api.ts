@@ -35,6 +35,9 @@ declare global {
         setEnabled: (enabled: boolean) => Promise<ShieldStatus>;
       };
       openExternal?: (url: string) => Promise<void>;
+      ytMusic?: {
+        signIn: () => Promise<{ ok: boolean; cancelled?: boolean; message?: string; status?: MusicAuthStatus }>;
+      };
     };
   }
 }
@@ -224,14 +227,15 @@ export const api = {
       body: JSON.stringify({ course_name: courseName, content }),
     }),
 
-  // Limusic API
+  // Music. YouTube Music has its own sign-in, separate from the Classroom/Gmail account.
   getMusicAuthStatus: () => request<MusicAuthStatus>("/api/music/auth/status"),
-  loginMusicGoogle: () =>
-    request<{ status: string; connected: boolean; message: string }>("/api/music/auth/login", {
+  signInMusicWithCookie: (cookie: string) =>
+    request<MusicAuthStatus>("/api/music/auth/cookie", {
       method: "POST",
+      body: JSON.stringify({ cookie }),
     }),
-  logoutMusicGoogle: () =>
-    request<{ status: string; connected: boolean }>("/api/music/auth/logout", {
+  logoutMusic: () =>
+    request<MusicAuthStatus>("/api/music/auth/logout", {
       method: "POST",
     }),
   getMusicHome: (params?: string) =>

@@ -56,18 +56,18 @@ def test_fresh_install_has_no_demo_data(client):
 
 
 def test_music_library_cached_only_never_calls_youtube(client, monkeypatch):
-    import services.yt_auth as yt
+    from services import ytm_session
 
-    called = {"n": 0}
+    monkeypatch.setattr(ytm_session, "is_signed_in", lambda: True)
+    monkeypatch.setattr(ytm_session, "_lib_cache", None)
 
     def boom(*a, **k):
-        called["n"] += 1
-        raise AssertionError("should not build a YouTube client")
+        raise AssertionError("should not call YouTube Music")
 
-    monkeypatch.setattr(yt, "build", boom)
+    monkeypatch.setattr(ytm_session, "_post", boom)
     r = client.get("/api/music/library?cached_only=true")
     assert r.status_code == 200
-    assert called["n"] == 0
+    assert r.json()["yt_likes"] == []
 
 
 def test_ytmusic_cache_is_bounded():

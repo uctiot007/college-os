@@ -6,13 +6,7 @@ from sqlalchemy.orm import Session
 
 from database import get_db
 from models import MusicHistory, MusicLike, MusicPlaylist, MusicPlaylistTrack
-from services.yt_auth import (
-    fetch_yt_account_library,
-    fetch_yt_playlist_collection,
-    get_yt_auth_status,
-    logout_yt,
-    start_yt_oauth_login,
-)
+from services import ytm_session
 from services.ytmusic import (
     get_collection,
     get_home,
@@ -50,19 +44,43 @@ class HistoryLogPayload(TrackPayload):
     played_seconds: int = 30
 
 
+class CookiePayload(BaseModel):
+    cookie: str = Field(..., min_length=10, max_length=20000)
+
+
+def music_auth() -> dict:
+    """YouTube Music sign-in state, kept in the shape the UI already uses."""
+    st = ytm_session.status()
+    return {
+        "connected": st["signed_in"],
+        "channel_title": st["account_name"],
+        "account_handle": st["account_handle"],
+        "account_photo": st["account_photo"],
+        "credentials_configured": True,
+        "project_id": None,
+        "auth_in_progress": False,
+        "last_error": st["last_error"],
+        "enable_api_url": None,
+    }
+
+
 @router.get("/auth/status")
 def music_auth_status():
-    return get_yt_auth_status()
+    return music_auth()
 
 
-@router.post("/auth/login")
-def music_auth_login():
-    return start_yt_oauth_login()
+@router.post("/auth/cookie")
+def music_auth_cookie(payload: CookiePayload):
+    res = ytm_session.sign_in(payload.cookie)
+    if not res.get("ok"):
+        raise HTTPException(status_code=422, detail=res.get("message") or "Sign-in failed")
+    return music_auth()
 
 
 @router.post("/auth/logout")
 def music_auth_logout():
-    return logout_yt()
+    ytm_session.sign_out()
+    return music_auth()
 
 
 @router.get("/home")
@@ -80,8 +98,8 @@ def music_search(
 
 @router.get("/collection/{browse_id}")
 def music_collection(browse_id: str):
-    if browse_id.startswith("VL"):
-        authed = fetch_yt_playlist_collection(browse_id[2:])
+    if browse_id.startswith("VL") and ytm_session.is_signed_in():
+        authed = ytm_session.collection(browse_id)
         if authed is not None:
             return authed
     return get_collection(browse_id)
@@ -146,14 +164,9 @@ def music_library(
 
     artist_counts = Counter(h.artist for h in history if h.artist)
     total_seconds = sum(h.played_seconds for h in history)
-    yt_auth = get_yt_auth_status()
-    yt_account = (
-        fetch_yt_account_library(force_refresh=refresh, cached_only=cached_only)
-        if yt_auth.get("connected")
-        else {"yt_playlists": [], "yt_likes": []}
-    )
-    # Re-read auth status so any API error/channel_title discovered during fetch is included
-    yt_auth = get_yt_auth_status()
+    yt_account = ytm_session.fetch_library(force_refresh=refresh, cached_only=cached_only)
+    # Read auth after the fetch so an expired session shows up straight away.
+    yt_auth = music_auth()
 
     return {
         "yt_auth": yt_auth,

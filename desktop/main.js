@@ -6,6 +6,7 @@ const http = require("http");
 const net = require("net");
 const path = require("path");
 const { Shield } = require("./lib/shield");
+const { signInToYouTubeMusic } = require("./lib/ytmLogin");
 
 // Every renderer runs in Chromium's OS-level sandbox.
 app.enableSandbox();
@@ -179,6 +180,42 @@ function isTrustedSender(event) {
   return backendPort !== null && (url === appOrigin() || url.startsWith(appOrigin() + "/"));
 }
 
+function backendRequest(method, urlPath, payload) {
+  return new Promise((resolve, reject) => {
+    const data = payload ? Buffer.from(JSON.stringify(payload)) : null;
+    const req = http.request(
+      {
+        host: "127.0.0.1",
+        port: backendPort,
+        path: urlPath,
+        method,
+        headers: {
+          "X-College-OS-Token": API_TOKEN,
+          ...(data ? { "Content-Type": "application/json", "Content-Length": data.length } : {}),
+        },
+        timeout: 30000,
+      },
+      (res) => {
+        let raw = "";
+        res.on("data", (c) => (raw += c));
+        res.on("end", () => {
+          let body = null;
+          try {
+            body = JSON.parse(raw);
+          } catch {
+            body = raw;
+          }
+          resolve({ status: res.statusCode, body });
+        });
+      }
+    );
+    req.on("error", reject);
+    req.on("timeout", () => req.destroy(new Error("backend timeout")));
+    if (data) req.write(data);
+    req.end();
+  });
+}
+
 function registerIpc() {
   ipcMain.handle("cos:get-api-token", (event) => {
     if (!isTrustedSender(event)) throw new Error("untrusted sender");
@@ -193,6 +230,15 @@ function registerIpc() {
     writePrefs({ shieldEnabled: Boolean(enabled) });
     if (!shield) return { enabled: false, mode: "off", blockedCount: 0, recent: [] };
     return enabled ? shield.enable(session.defaultSession) : shield.disable();
+  });
+  ipcMain.handle("cos:ytm-sign-in", async (event) => {
+    if (!isTrustedSender(event)) throw new Error("untrusted sender");
+    const cookie = await signInToYouTubeMusic(mainWindow);
+    if (!cookie) return { ok: false, cancelled: true, message: "Sign-in window closed." };
+    // Hand the cookie straight to the local backend; it never goes through the renderer.
+    const res = await backendRequest("POST", "/api/music/auth/cookie", { cookie });
+    if (res.status === 200) return { ok: true, status: res.body };
+    return { ok: false, message: (res.body && res.body.detail) || "YouTube Music sign-in failed." };
   });
   ipcMain.handle("cos:open-external", (event, url) => {
     if (!isTrustedSender(event)) throw new Error("untrusted sender");

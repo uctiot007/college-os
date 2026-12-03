@@ -134,7 +134,7 @@ export interface DashboardData {
   };
 }
 
-// Limusic Music Types
+// Music Types
 export interface MusicTrack {
   id?: number;
   kind?: string;
@@ -200,6 +200,8 @@ export interface MusicHistoryItem extends MusicTrack {
 export interface MusicAuthStatus {
   connected: boolean;
   channel_title: string | null;
+  account_handle?: string | null;
+  account_photo?: string | null;
   credentials_configured: boolean;
   project_id?: string | null;
   auth_in_progress: boolean;
@@ -251,6 +253,7 @@ export interface SetupStatus {
   project_id: string | null;
   google_connected: boolean;
   google_email: string | null;
+  google_last_error?: string | null;
   youtube_connected: boolean;
   youtube_channel: string | null;
 }

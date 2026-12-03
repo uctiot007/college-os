@@ -75,6 +75,8 @@ interface MusicContextValue {
   setDeckOpen: (open: boolean) => void;
   videoMode: boolean;
   setVideoMode: (enabled: boolean) => void;
+  /** Music view registers the box where video mode should show the (single) player. */
+  setVideoSlot: (el: HTMLElement | null) => void;
 
   // Transport & DSP
   volume: number;
@@ -138,6 +140,31 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
   const [hasActiveSession, setHasActiveSession] = useState(false);
   const [deckOpen, setDeckOpen] = useState(false);
   const [videoMode, setVideoMode] = useState(false);
+  const [videoSlot, setVideoSlot] = useState<HTMLElement | null>(null);
+  const [slotRect, setSlotRect] = useState<{ top: number; left: number; width: number; height: number } | null>(null);
+
+  // Keep the one player glued to the video box while it is on screen. The player is never
+  // re-created, so switching video mode on or off doesn't restart or double the audio.
+  useEffect(() => {
+    if (!videoSlot) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- clear the overlay when the box goes away
+      setSlotRect(null);
+      return;
+    }
+    let raf = 0;
+    let last = "";
+    const tick = () => {
+      const r = videoSlot.getBoundingClientRect();
+      const key = `${r.top}|${r.left}|${r.width}|${r.height}`;
+      if (key !== last) {
+        last = key;
+        setSlotRect({ top: r.top, left: r.left, width: r.width, height: r.height });
+      }
+      raf = window.requestAnimationFrame(tick);
+    };
+    tick();
+    return () => window.cancelAnimationFrame(raf);
+  }, [videoSlot]);
 
   const [volume, setVolumeState] = useState(0.65);
   const [muted, setMuted] = useState(false);
@@ -205,7 +232,7 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
               } else if (e.data === window.YT.PlayerState.PAUSED) {
                 setIsPlaying(false);
               } else if (e.data === window.YT.PlayerState.ENDED) {
-                window.dispatchEvent(new CustomEvent("limusic-track-ended"));
+                window.dispatchEvent(new CustomEvent("music-track-ended"));
               }
             },
           },
@@ -242,7 +269,7 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
             } else if (e.data === window.YT.PlayerState.PAUSED) {
               setIsPlaying(false);
             } else if (e.data === window.YT.PlayerState.ENDED) {
-              window.dispatchEvent(new CustomEvent("limusic-track-ended"));
+              window.dispatchEvent(new CustomEvent("music-track-ended"));
             }
           },
         },
@@ -422,7 +449,7 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
           } else {
             setIsPlaying(false);
           }
-        });
+        }).catch(() => setIsPlaying(false));
       } else {
         setIsPlaying(false);
       }
@@ -436,8 +463,8 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
   // Listen for YouTube track ended event
   useEffect(() => {
     const onEnded = () => nextTrack();
-    window.addEventListener("limusic-track-ended", onEnded);
-    return () => window.removeEventListener("limusic-track-ended", onEnded);
+    window.addEventListener("music-track-ended", onEnded);
+    return () => window.removeEventListener("music-track-ended", onEnded);
   }, [nextTrack]);
 
   const prevTrack = useCallback(() => {
@@ -509,7 +536,7 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
         playTrack(track, SYNTH_AS_TRACKS, true);
         return;
       }
-      const res = await api.getMusicRadio(track.video_id);
+      const res = await api.getMusicRadio(track.video_id).catch(() => ({ tracks: [] as MusicTrack[] }));
       const list = res.tracks.length > 0 ? res.tracks : [track];
       playCollection(list, 0, false);
     },
@@ -532,7 +559,7 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
 
   const toggleLike = useCallback(
     async (track: MusicTrack) => {
-      await api.toggleMusicLike(track);
+      await api.toggleMusicLike(track).catch(() => undefined);
       await refreshLibrary();
     },
     [refreshLibrary]
@@ -555,6 +582,7 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
         setDeckOpen,
         videoMode,
         setVideoMode,
+        setVideoSlot,
         volume,
         muted,
         playbackRate,
@@ -586,21 +614,20 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
       }}
     >
       {children}
-      {/*
-        Visible YouTube mini player. YouTube's API terms require the embedded player to stay
-        visible (at least 200x200), so playback happens here instead of in a hidden 1x1 frame.
-        It only appears while a YouTube track is loaded; "Video" mode makes it larger.
-      */}
+      {/* One YouTube player for the whole app: hidden for audio, shown in the music view's video box in video mode. */}
       <div
-        className={`fixed bottom-4 right-4 z-40 overflow-hidden rounded-2xl border border-cos-fg/20 bg-black shadow-2xl transition-all duration-300 ${
-          hasActiveSession && !isSynthMode
-            ? videoMode
-              ? "h-[270px] w-[480px] opacity-100"
-              : "h-[200px] w-[220px] opacity-100"
-            : "pointer-events-none h-[200px] w-[220px] translate-y-[calc(100%+2rem)] opacity-0"
-        }`}
-        data-testid="yt-mini-player"
-        aria-hidden={!(hasActiveSession && !isSynthMode)}
+        data-testid="yt-player-host"
+        aria-hidden={!(videoMode && slotRect && hasActiveSession && !isSynthMode)}
+        className={
+          videoMode && slotRect && hasActiveSession && !isSynthMode
+            ? "fixed z-30 overflow-hidden rounded-2xl bg-black"
+            : "pointer-events-none fixed bottom-0 right-0 h-px w-px overflow-hidden opacity-0"
+        }
+        style={
+          videoMode && slotRect && hasActiveSession && !isSynthMode
+            ? { top: slotRect.top, left: slotRect.left, width: slotRect.width, height: slotRect.height }
+            : undefined
+        }
       >
         <div ref={ytContainerRef} className="h-full w-full" />
       </div>

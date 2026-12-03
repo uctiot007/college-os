@@ -162,7 +162,7 @@ def seed_initial_data(db: Session) -> None:
 
 
 def seed_music_data(db: Session) -> None:
-    """Seed starter Limusic playlists once (only when COLLEGE_OS_DEMO_DATA=1)."""
+    """Seed starter playlists once (only when COLLEGE_OS_DEMO_DATA=1)."""
     if not demo_data_enabled():
         return
     already_seeded = db.query(AppMeta).filter(AppMeta.key == "music_seed_v1").first()

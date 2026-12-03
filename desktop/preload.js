@@ -9,5 +9,8 @@ contextBridge.exposeInMainWorld("collegeOSDesktop", {
     status: () => ipcRenderer.invoke("cos:shield-status"),
     setEnabled: (enabled) => ipcRenderer.invoke("cos:shield-set", Boolean(enabled)),
   },
+  ytMusic: {
+    signIn: () => ipcRenderer.invoke("cos:ytm-sign-in"),
+  },
   openExternal: (url) => ipcRenderer.invoke("cos:open-external", String(url)),
 });

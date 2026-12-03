@@ -35,6 +35,7 @@ import {
   VolumeX,
 } from "lucide-react";
 import { api } from "@/lib/api";
+import { useYouTubeMusicSignIn } from "../YouTubeMusicSignIn";
 import type {
   MusicCollectionResponse,
   MusicHomeResponse,
@@ -75,6 +76,7 @@ export function MusicView() {
     deckOpen,
     setDeckOpen,
     videoMode,
+    setVideoSlot,
     setVideoMode,
     volume,
     muted,
@@ -123,42 +125,10 @@ export function MusicView() {
   const [newPlaylistName, setNewPlaylistName] = useState("");
   const [showNewPlaylist, setShowNewPlaylist] = useState(false);
   const [addTargetTrack, setAddTargetTrack] = useState<MusicTrack | null>(null);
-  const [ytAuthPending, setYtAuthPending] = useState(false);
-
-  // Poll YouTube Google auth status while sign-in is in progress
-  useEffect(() => {
-    if (!ytAuthPending && !library?.yt_auth?.auth_in_progress) return;
-    const poller = window.setInterval(async () => {
-      try {
-        const st = await api.getMusicAuthStatus();
-        if (st.connected || !st.auth_in_progress) {
-          setYtAuthPending(false);
-          await refreshLibrary();
-        }
-      } catch {
-        // ignore transient poll error
-      }
-    }, 1800);
-    return () => window.clearInterval(poller);
-  }, [ytAuthPending, library?.yt_auth?.auth_in_progress, refreshLibrary]);
-
-  const handleConnectYouTube = async () => {
-    setYtAuthPending(true);
-    try {
-      const res = await api.loginMusicGoogle();
-      if (res.connected) {
-        setYtAuthPending(false);
-        await refreshLibrary();
-      }
-    } catch {
-      setYtAuthPending(false);
-    }
-  };
-
-  const handleDisconnectYouTube = async () => {
-    await api.logoutMusicGoogle();
-    await refreshLibrary();
-  };
+  // YouTube Music has its own sign-in, so it can be a different account from Classroom.
+  const ytm = useYouTubeMusicSignIn(async () => {
+    await refreshLibrary(true);
+  });
 
   // Now Playing Deck right-side tab: Queue / Lyrics / Synth Presets
   const [deckSideTab, setDeckSideTab] = useState<"queue" | "lyrics" | "synth">("queue");
@@ -183,7 +153,7 @@ export function MusicView() {
     };
   }, [selectedChip]);
 
-  // Debounced live search as you type (Limusic behavior)
+  // Debounced live search as you type
   useEffect(() => {
     if (tab !== "search") return;
     const q = searchQuery.trim();
@@ -261,9 +231,13 @@ export function MusicView() {
   const handleCreatePlaylist = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newPlaylistName.trim()) return;
-    await api.createMusicPlaylist({ name: newPlaylistName.trim() });
-    setNewPlaylistName("");
-    setShowNewPlaylist(false);
+    try {
+      await api.createMusicPlaylist({ name: newPlaylistName.trim() });
+      setNewPlaylistName("");
+      setShowNewPlaylist(false);
+    } catch {
+      // keep the form open so the name isn't lost
+    }
     await refreshLibrary();
   };
 
@@ -337,7 +311,7 @@ export function MusicView() {
   if (deckOpen) {
     return (
       <div className="flex flex-1 min-h-0 flex-col gap-3">
-        {/* Top Switcher back into Limusic Library/Home/Search/Stats */}
+        {/* Top Switcher back into Library/Home/Search/Stats */}
         <div className="dot-matrix-surface flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-2.5">
           <div className="flex items-center gap-2">
             <button
@@ -346,7 +320,7 @@ export function MusicView() {
               className="flex items-center gap-1.5 rounded-full border border-cos-fg/20 bg-cos-bg/70 px-3 py-1 font-mono-tech text-[11px] text-cos-fg transition hover:border-cos-accent hover:text-cos-accent"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
-              LIMUSIC BROWSE
+              BROWSE
             </button>
             <div className="hidden sm:flex items-center gap-1 pl-2 font-mono-tech text-[11px]">
               {(
@@ -417,7 +391,7 @@ export function MusicView() {
               <div className="flex items-center gap-2">
                 <Radio className="h-4 w-4 text-cos-accent" />
                 <span className="font-mono-tech text-[11px] uppercase tracking-widest text-cos-fg">
-                  LIMUSIC // NOW PLAYING DECK
+                  NOW PLAYING DECK
                 </span>
               </div>
 
@@ -451,10 +425,11 @@ export function MusicView() {
             {/* Center Disc + Dot-Matrix Visualizer OR Video View */}
             <div className="relative z-10 my-4 flex flex-1 flex-col items-center justify-center">
               {videoMode && currentTrack?.video_id ? (
-                <div className="flex w-full max-w-xl aspect-video flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-cos-fg/20 bg-cos-bg/60 font-mono-tech text-[11px] text-cos-muted">
-                  <span>VIDEO IS PLAYING IN THE PLAYER (BOTTOM RIGHT)</span>
-                  <span className="text-cos-muted/70">One player, so audio never doubles up.</span>
-                </div>
+                <div
+                  ref={setVideoSlot}
+                  data-testid="video-slot"
+                  className="w-full max-w-xl aspect-video overflow-hidden rounded-2xl border border-cos-fg/20 bg-black"
+                />
               ) : (
                 <div className="flex w-full max-w-lg flex-col items-center">
                   <div
@@ -828,17 +803,16 @@ export function MusicView() {
   }
 
   // ---------------------------------------------------------------------------
-  // STATE 2: LIMUSIC BROWSE INTERFACE (Home / Search / Library / Stats / Collection)
+  // STATE 2: BROWSE INTERFACE (Home / Search / Library / Stats / Collection)
   // ---------------------------------------------------------------------------
   return (
     <div className="flex flex-1 min-h-0 flex-col gap-3">
       <div className="grid flex-1 min-h-0 grid-cols-1 gap-4 lg:grid-cols-12">
-        {/* Left Limusic Sidebar */}
+        {/* Left Sidebar */}
         <aside className="dot-matrix-surface flex flex-col min-h-0 rounded-2xl p-3.5 lg:col-span-3">
           <div className="flex items-center justify-between border-b border-cos-fg/12 pb-2.5 px-1">
             <div className="flex items-center gap-2">
               <Disc3 className="h-4 w-4 text-cos-accent" />
-              <span className="font-dot text-sm tracking-widest text-cos-fg">LIMUSIC</span>
             </div>
             {hasActiveSession && (
               <button
@@ -1005,44 +979,51 @@ export function MusicView() {
                         library.yt_auth.last_error ? "text-cos-accent" : "text-emerald-300"
                       }`}
                     >
-                      {library.yt_auth.last_error ? "YT API ACTION NEEDED" : "YT ACCOUNT SYNCED"}
+                      {library.yt_auth.last_error ? "SIGN IN AGAIN" : "YT MUSIC ACCOUNT"}
                     </div>
                     <div className="truncate text-[11px] font-medium text-cos-fg">
-                      {library.yt_auth.channel_title || "Connected (Sync Pending)"}
+                      {library.yt_auth.channel_title || "Signed in"}
                     </div>
                   </div>
                   <div className="flex items-center gap-1">
                     <button
                       type="button"
-                      onClick={() => void refreshLibrary()}
-                      title="Retry Sync"
+                      onClick={() => void refreshLibrary(true)}
+                      title="Sync library"
                       className="rounded p-1 text-cos-muted hover:text-cos-accent"
                     >
                       <RefreshCw className="h-3 w-3" />
                     </button>
                     <button
                       type="button"
-                      onClick={() => void handleDisconnectYouTube()}
-                      title="Disconnect YouTube Google account"
+                      onClick={() => void ytm.signOut()}
+                      title="Sign out of YouTube Music"
                       className="rounded p-1 text-cos-muted hover:text-cos-accent"
                     >
                       <LogOut className="h-3.5 w-3.5" />
                     </button>
                   </div>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => void ytm.signIn()}
+                  className="w-full rounded-xl border border-cos-fg/14 px-3 py-1.5 font-mono-tech text-[10px] text-cos-muted transition hover:border-cos-accent hover:text-cos-accent"
+                >
+                  {ytm.busy ? "WAITING FOR SIGN-IN…" : "SWITCH ACCOUNT"}
+                </button>
               </div>
             ) : (
               <button
                 type="button"
-                onClick={() => void handleConnectYouTube()}
+                onClick={() => void ytm.signIn()}
                 className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-cos-accent/45 bg-cos-accent/10 px-3 py-2 font-mono-tech text-[10px] text-cos-accent transition hover:bg-cos-accent/20"
               >
                 <Link2 className="h-3 w-3" />
-                {ytAuthPending || library?.yt_auth?.auth_in_progress
-                  ? "WAITING GOOGLE CONSENT..."
-                  : "SIGN IN GOOGLE (YT MUSIC)"}
+                {ytm.busy ? "WAITING FOR SIGN-IN…" : "SIGN IN TO YOUTUBE MUSIC"}
               </button>
             )}
+            {ytm.error && <p className="text-[10px] text-cos-accent">{ytm.error}</p>}
+            {ytm.dialog}
 
             <button
               type="button"
@@ -1055,7 +1036,7 @@ export function MusicView() {
           </div>
         </aside>
 
-        {/* Main Limusic Content Pane */}
+        {/* Main Content Pane */}
         <section className="dot-matrix-surface flex flex-col min-h-0 rounded-2xl p-4 sm:p-5 lg:col-span-9 overflow-hidden">
           {tab === "home" && (
             <div className="flex flex-1 flex-col min-h-0 gap-4">
@@ -1091,7 +1072,7 @@ export function MusicView() {
               </div>
 
               <div className="flex-1 min-h-0 overflow-y-auto slim-scroll pr-1 space-y-5">
-                {/* Limusic Greeting + API Sync Banner if needed */}
+                {/* Greeting + Sync Banner if needed */}
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <h2 className="font-dot text-xl sm:text-2xl tracking-wider text-cos-fg">
                     {greetingText}
@@ -1112,7 +1093,7 @@ export function MusicView() {
                   <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-cos-accent/50 bg-cos-accent/10 px-4 py-3">
                     <div className="min-w-0">
                       <div className="font-mono-tech text-[10px] uppercase tracking-wider text-cos-accent">
-                        YOUTUBE SYNC REQUIRES API ENABLEMENT
+                        YOUTUBE MUSIC NEEDS ATTENTION
                       </div>
                       <p className="mt-0.5 text-xs text-cos-fg">
                         {library.yt_auth.last_error}
@@ -1131,7 +1112,14 @@ export function MusicView() {
                       )}
                       <button
                         type="button"
-                        onClick={() => void refreshLibrary()}
+                        onClick={() => void ytm.signIn()}
+                        className="rounded-full bg-cos-accent px-3.5 py-1.5 font-mono-tech text-[11px] font-semibold text-cos-bg"
+                      >
+                        SIGN IN AGAIN
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void refreshLibrary(true)}
                         className="rounded-full border border-cos-fg/25 px-3 py-1.5 font-mono-tech text-[11px] text-cos-fg hover:border-cos-accent"
                       >
                         RETRY SYNC
@@ -1630,7 +1618,7 @@ export function MusicView() {
                           <button
                             type="button"
                             onClick={async () => {
-                              await api.updateMusicPlaylist(p.id, { pinned: !p.pinned });
+                              await api.updateMusicPlaylist(p.id, { pinned: !p.pinned }).catch(() => undefined);
                               await refreshLibrary();
                             }}
                             className={`rounded p-1.5 ${
@@ -1643,7 +1631,7 @@ export function MusicView() {
                           <button
                             type="button"
                             onClick={async () => {
-                              await api.deleteMusicPlaylist(p.id);
+                              await api.deleteMusicPlaylist(p.id).catch(() => undefined);
                               await refreshLibrary();
                             }}
                             className="rounded p-1.5 text-cos-muted hover:text-cos-accent"
@@ -1729,7 +1717,7 @@ export function MusicView() {
                   })}
                   {familiarArtists.length === 0 && (
                     <p className="font-mono-tech text-xs text-cos-muted">
-                      Play or sync tracks in Limusic to populate listening telemetry.
+                      Play or sync tracks to populate listening telemetry.
                     </p>
                   )}
                 </div>
@@ -1884,7 +1872,7 @@ export function MusicView() {
                       <button
                         type="button"
                         onClick={async () => {
-                          await api.removeTrackFromPlaylist(activeLocalPlaylist.id, t.id!);
+                          await api.removeTrackFromPlaylist(activeLocalPlaylist.id, t.id!).catch(() => undefined);
                           await refreshLibrary();
                         }}
                         className="rounded p-1 text-cos-muted hover:text-cos-accent"
@@ -1905,7 +1893,7 @@ export function MusicView() {
         </section>
       </div>
 
-      {/* Persistent Limusic Bottom PlayerBar */}
+      {/* Persistent Bottom PlayerBar */}
       <footer className="dot-matrix-surface flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-2.5">
         <button
           type="button"
@@ -2034,7 +2022,7 @@ export function MusicView() {
                   key={p.id}
                   type="button"
                   onClick={async () => {
-                    await api.addTrackToPlaylist(p.id, addTargetTrack);
+                    await api.addTrackToPlaylist(p.id, addTargetTrack).catch(() => undefined);
                     await refreshLibrary();
                     setAddTargetTrack(null);
                   }}
