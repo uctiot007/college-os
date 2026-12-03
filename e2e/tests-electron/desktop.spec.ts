@@ -73,5 +73,18 @@ test("desktop app boots securely, talks to its backend and runs Shield", async (
   expect(off.enabled).toBe(false);
 
   await win.screenshot({ path: "screens/desktop-app.png" });
+
+  // YouTube Music sign-in opens its own Google window in a separate partition; closing it cancels.
+  const pending = win.evaluate(() => window.collegeOSDesktop!.ytMusic!.signIn());
+  const login = await app.waitForEvent("window", { timeout: 15_000 });
+  await expect.poll(() => login.url(), { timeout: 15_000 }).toMatch(/accounts\.google\.com|music\.youtube\.com|^about:blank|^chrome-error/);
+  const partition = await app.evaluate(({ BrowserWindow }) =>
+    BrowserWindow.getAllWindows().map((w) => w.webContents.session.storagePath || "default")
+  );
+  console.log("YT Music login URL:", login.url(), "| sessions:", JSON.stringify(partition));
+  expect(partition.some((p) => /college-os-ytmusic/.test(p))).toBe(true);
+  await login.close();
+  expect(await pending).toMatchObject({ ok: false, cancelled: true });
+
   await app.close();
 });
