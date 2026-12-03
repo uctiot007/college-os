@@ -48,7 +48,7 @@ jobs:
       - name: Install frontend & desktop dependencies
         run: |
           cd frontend && npm ci
-          cd ../desktop && npm install
+          cd ../desktop && npm ci
 
       - name: Build macOS DMG
         if: runner.os == 'macOS'

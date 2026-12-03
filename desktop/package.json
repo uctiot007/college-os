@@ -1,6 +1,6 @@
 {
   "name": "college-os-desktop",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "college-os Desktop Application (macOS & Windows)",
   "main": "main.js",
   "private": true,
@@ -9,10 +9,11 @@
     "build:sidecar": "node scripts/build-sidecar.mjs",
     "build:mac": "npm run build:frontend && npm run build:sidecar && electron-builder --mac",
     "build:win": "npm run build:frontend && npm run build:sidecar && electron-builder --win",
-    "start": "electron ."
+    "start": "electron .",
+    "test": "node --test test/"
   },
   "devDependencies": {
-    "electron": "^35.1.5",
+    "electron": "^45.6.0",
     "electron-builder": "^26.0.12"
   },
   "build": {
@@ -24,6 +25,7 @@
     "files": [
       "main.js",
       "preload.js",
+      "lib/**",
       "package.json"
     ],
     "extraResources": [
@@ -59,5 +61,8 @@
       "oneClick": false,
       "allowToChangeInstallationDirectory": true
     }
+  },
+  "dependencies": {
+    "@ghostery/adblocker-electron": "^2.20.3"
   }
 }

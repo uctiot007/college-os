@@ -33,7 +33,7 @@ if (fs.existsSync(srcApiDir)) {
 } else {
   fs.writeFileSync(
     path.join(resourcesApiDir, "README.txt"),
-    "Place Google OAuth Desktop client JSON files here or in userData/api.\n"
+    "Optional. Each user normally adds their own Google OAuth client in the app's setup screen.\n"
   );
 }
 
@@ -99,6 +99,18 @@ const args = [
   "services.yt_auth",
   "--hidden-import",
   "services.ytmusic",
+  "--hidden-import",
+  "services.oauth_client",
+  "--hidden-import",
+  "services.secure_store",
+  "--hidden-import",
+  "routers.setup",
+  "--hidden-import",
+  "routers.settings",
+  "--hidden-import",
+  "security",
+  "--collect-submodules",
+  "cryptography",
   path.join(backendDir, "desktop_entry.py"),
 ];
 
