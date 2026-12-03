@@ -5,6 +5,7 @@ export interface AuthStatus {
   email: string | null;
   scopes: string[];
   credentials_configured: boolean;
+  project_id?: string | null;
   auth_in_progress: boolean;
   last_error: string | null;
 }
@@ -52,6 +53,8 @@ export interface HobbyItem {
   notes?: string | null;
   tasks: HobbyTask[];
   created_at: string;
+  done_this_week?: number;
+  recent_days?: string[];
 }
 
 export interface CourseItem {
@@ -124,4 +127,133 @@ export interface DashboardData {
     assignments: string | null;
     emails: string | null;
   };
+  error_links?: {
+    courses: string | null;
+    assignments: string | null;
+    emails: string | null;
+  };
+}
+
+// Music Types
+export interface MusicTrack {
+  id?: number;
+  kind?: string;
+  video_id: string | null;
+  browse_id?: string | null;
+  playlist_id?: string | null;
+  title: string;
+  artist: string;
+  album?: string;
+  duration?: string;
+  thumbnail?: string;
+  subtitle?: string;
+  synth_preset?: "lofi" | "rain" | "gamma" | "brown" | "tape";
+}
+
+export interface MusicShelf {
+  title: string;
+  items: MusicTrack[];
+}
+
+export interface MusicChip {
+  label: string;
+  params: string;
+  selected?: boolean;
+}
+
+export interface MusicHomeResponse {
+  chips: MusicChip[];
+  shelves: MusicShelf[];
+  offline?: boolean;
+}
+
+export interface MusicSearchResponse {
+  query: string;
+  top_result: MusicTrack | null;
+  shelves: MusicShelf[];
+  error?: string;
+}
+
+export interface MusicCollectionResponse {
+  browse_id: string;
+  title: string;
+  subtitle: string;
+  thumbnail: string;
+  tracks: MusicTrack[];
+  error?: string;
+}
+
+export interface MusicPlaylist {
+  id: number;
+  name: string;
+  description: string;
+  cover_url: string;
+  pinned: boolean;
+  tracks: MusicTrack[];
+}
+
+export interface MusicHistoryItem extends MusicTrack {
+  played_seconds: number;
+  played_at: string;
+}
+
+export interface MusicAuthStatus {
+  connected: boolean;
+  channel_title: string | null;
+  account_handle?: string | null;
+  account_photo?: string | null;
+  credentials_configured: boolean;
+  project_id?: string | null;
+  auth_in_progress: boolean;
+  last_error: string | null;
+  enable_api_url?: string | null;
+}
+
+export interface RemoteYTPlaylist {
+  browse_id: string;
+  playlist_id: string;
+  name: string;
+  description: string;
+  track_count: number;
+  cover_url: string;
+}
+
+export interface MusicLibraryResponse {
+  yt_auth?: MusicAuthStatus;
+  yt_playlists?: RemoteYTPlaylist[];
+  yt_likes?: MusicTrack[];
+  playlists: MusicPlaylist[];
+  likes: Array<MusicTrack & { liked_at: string }>;
+  history: MusicHistoryItem[];
+  stats: {
+    total_plays: number;
+    total_minutes: number;
+    liked_count: number;
+    top_artists: Array<{ artist: string; plays: number }>;
+  };
+}
+
+export interface MusicLyricLine {
+  time_ms: number;
+  text: string;
+}
+
+export interface MusicLyricsResponse {
+  synced: MusicLyricLine[];
+  plain: string;
+  track_name?: string;
+  artist_name?: string;
+  source: string;
+}
+
+export interface SetupStatus {
+  client_configured: boolean;
+  client_source: "imported" | "legacy-file" | null;
+  client_id_hint: string | null;
+  project_id: string | null;
+  google_connected: boolean;
+  google_email: string | null;
+  google_last_error?: string | null;
+  youtube_connected: boolean;
+  youtube_channel: string | null;
 }

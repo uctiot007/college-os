@@ -1,5 +1,5 @@
-import { CollegeOSApp } from "@/components/CollegeOSApp";
+import { ClientOnlyApp } from "@/components/ClientOnlyApp";
 
 export default function HomePage() {
-  return <CollegeOSApp />;
+  return <ClientOnlyApp />;
 }

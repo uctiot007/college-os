@@ -1,11 +1,26 @@
+import os
 import json
 from datetime import date, timedelta
 from sqlalchemy.orm import Session
-from models import AppMeta, Event, Hobby, Reminder
+from models import (
+    AppMeta,
+    Event,
+    Hobby,
+    MusicPlaylist,
+    MusicPlaylistTrack,
+    Reminder,
+)
+
+
+def demo_data_enabled() -> bool:
+    """Fresh installs start empty and personal; sample data only when asked for."""
+    return os.environ.get("COLLEGE_OS_DEMO_DATA") == "1"
 
 
 def seed_initial_data(db: Session) -> None:
-    """Populate tasteful starter local items once so the dashboard renders cleanly out of the box."""
+    """Populate sample items once (only when COLLEGE_OS_DEMO_DATA=1)."""
+    if not demo_data_enabled():
+        return
     already_seeded = db.query(AppMeta).filter(AppMeta.key == "initial_seed_v1").first()
     if already_seeded:
         return
@@ -143,4 +158,63 @@ def seed_initial_data(db: Session) -> None:
     db.add_all(reminders)
     db.add_all(hobbies)
     db.add(AppMeta(key="initial_seed_v1", value="true"))
+    db.commit()
+
+
+def seed_music_data(db: Session) -> None:
+    """Seed starter playlists once (only when COLLEGE_OS_DEMO_DATA=1)."""
+    if not demo_data_enabled():
+        return
+    already_seeded = db.query(AppMeta).filter(AppMeta.key == "music_seed_v1").first()
+    if already_seeded:
+        return
+
+    p1 = MusicPlaylist(
+        name="Late Night Coding",
+        description="Warm lo-fi & instrumentals for deep focus sessions.",
+        cover_url="https://i.ytimg.com/vi/jfKfPfyJRdk/hqdefault.jpg",
+        pinned=True,
+    )
+    p2 = MusicPlaylist(
+        name="Thesis & Exam Flow",
+        description="Ambient electronics and study beats.",
+        cover_url="https://i.ytimg.com/vi/4xDzrJKXOOY/hqdefault.jpg",
+        pinned=False,
+    )
+    db.add_all([p1, p2])
+    db.flush()
+
+    db.add_all([
+        MusicPlaylistTrack(
+            playlist_id=p1.id,
+            video_id="jfKfPfyJRdk",
+            title="lofi hip hop radio - beats to relax/study to",
+            artist="Lofi Girl",
+            album="Lofi Radio",
+            duration="LIVE",
+            thumbnail="https://i.ytimg.com/vi/jfKfPfyJRdk/hqdefault.jpg",
+            position=0,
+        ),
+        MusicPlaylistTrack(
+            playlist_id=p1.id,
+            video_id="5qap5aO4i9A",
+            title="beats to sleep/chill to",
+            artist="Lofi Girl",
+            album="Chill Tapes",
+            duration="4:12",
+            thumbnail="https://i.ytimg.com/vi/5qap5aO4i9A/hqdefault.jpg",
+            position=1,
+        ),
+        MusicPlaylistTrack(
+            playlist_id=p2.id,
+            video_id="4xDzrJKXOOY",
+            title="synthwave radio - chill synth / retro beats",
+            artist="Lofi Girl Synthwave",
+            album="Retro Study",
+            duration="LIVE",
+            thumbnail="https://i.ytimg.com/vi/4xDzrJKXOOY/hqdefault.jpg",
+            position=0,
+        ),
+    ])
+    db.add(AppMeta(key="music_seed_v1", value="true"))
     db.commit()

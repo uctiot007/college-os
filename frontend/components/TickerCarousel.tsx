@@ -1,16 +1,7 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
-import {
-  ArrowUpRight,
-  Bell,
-  BookOpen,
-  ChevronLeft,
-  ChevronRight,
-  Link2,
-  Pause,
-  Play,
-} from "lucide-react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowUpRight, Bell, BookOpen, Link2 } from "lucide-react";
 import type { AssignmentItem, ReminderItem } from "@/lib/types";
 
 interface TickerCarouselProps {
@@ -44,11 +35,11 @@ export function TickerCarousel({
   onClickReminder,
   onClickConnect,
 }: TickerCarouselProps) {
+  const scrollerRef = useRef<HTMLDivElement | null>(null);
+  const floatScrollRef = useRef<number>(0);
   const [isPaused, setIsPaused] = useState(false);
-  const [isHovered, setIsHovered] = useState(false);
-  const [isFocused, setIsFocused] = useState(false);
-  const [activeIndex, setActiveIndex] = useState(0);
   const [nowMs, setNowMs] = useState<number>(0);
+  const dragState = useRef({ active: false, startX: 0, scrollLeft: 0, moved: 0 });
 
   useEffect(() => {
     const syncNow = () => setNowMs(Date.now());
@@ -59,6 +50,84 @@ export function TickerCarousel({
       window.clearInterval(timer);
     };
   }, []);
+
+  // Seamless infinite rotating marquee loop (works regardless of item count)
+  useEffect(() => {
+    let rafId = 0;
+    let lastTs = performance.now();
+
+    const step = (ts: number) => {
+      const dt = Math.min(50, ts - lastTs);
+      lastTs = ts;
+      const el = scrollerRef.current;
+
+      if (el && !isPaused && !dragState.current.active) {
+        const cycleWidth = el.scrollWidth / 3;
+        if (cycleWidth > 10) {
+          floatScrollRef.current += (dt / 1000) * 42; // 42px/sec smooth rotation
+          if (floatScrollRef.current >= cycleWidth * 2) {
+            floatScrollRef.current -= cycleWidth;
+          } else if (floatScrollRef.current < cycleWidth) {
+            floatScrollRef.current += cycleWidth;
+          }
+          el.scrollLeft = floatScrollRef.current;
+        }
+      } else if (el) {
+        floatScrollRef.current = el.scrollLeft;
+      }
+
+      rafId = window.requestAnimationFrame(step);
+    };
+
+    rafId = window.requestAnimationFrame(step);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [isPaused]);
+
+  const wrapManualScroll = (el: HTMLDivElement) => {
+    const cycleWidth = el.scrollWidth / 3;
+    if (cycleWidth <= 10) return;
+    if (el.scrollLeft >= cycleWidth * 2) {
+      el.scrollLeft -= cycleWidth;
+    } else if (el.scrollLeft <= 2) {
+      el.scrollLeft += cycleWidth;
+    }
+    floatScrollRef.current = el.scrollLeft;
+  };
+
+  const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    const el = scrollerRef.current;
+    if (!el) return;
+    if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+      el.scrollLeft += e.deltaY;
+    } else {
+      el.scrollLeft += e.deltaX;
+    }
+    wrapManualScroll(el);
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    const el = scrollerRef.current;
+    if (!el) return;
+    dragState.current = {
+      active: true,
+      startX: e.clientX,
+      scrollLeft: el.scrollLeft,
+      moved: 0,
+    };
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const el = scrollerRef.current;
+    if (!el || !dragState.current.active) return;
+    const dx = e.clientX - dragState.current.startX;
+    dragState.current.moved = Math.abs(dx);
+    el.scrollLeft = dragState.current.scrollLeft - dx;
+    wrapManualScroll(el);
+  };
+
+  const handlePointerUp = () => {
+    dragState.current.active = false;
+  };
 
   const cards = useMemo(() => {
     const list: Array<{
@@ -138,103 +207,78 @@ export function TickerCarousel({
     onClickConnect,
   ]);
 
-  useEffect(() => {
-    if (isPaused || isHovered || isFocused || cards.length < 2) return;
-    const interval = window.setInterval(() => {
-      setActiveIndex((index) => (index + 1) % cards.length);
-    }, 5000);
-
-    return () => window.clearInterval(interval);
-  }, [cards.length, isFocused, isHovered, isPaused]);
-
-  const currentIndex = activeIndex % cards.length;
-  const activeCard = cards[currentIndex];
-
   return (
     <section
       aria-label="Upcoming Deadlines and Today Reminders Carousel"
-      aria-roledescription="carousel"
-      onMouseEnter={() => setIsHovered(true)}
-      onMouseLeave={() => setIsHovered(false)}
-      onFocusCapture={() => setIsFocused(true)}
-      onBlurCapture={(event) => {
-        const nextTarget = event.relatedTarget;
-        if (!(nextTarget instanceof Node) || !event.currentTarget.contains(nextTarget)) {
-          setIsFocused(false);
-        }
+      onMouseEnter={() => setIsPaused(true)}
+      onMouseLeave={() => {
+        setIsPaused(false);
+        dragState.current.active = false;
       }}
-      className="dot-matrix-surface flex h-full min-w-0 items-center gap-3 overflow-hidden rounded-2xl px-3.5 py-2.5"
+      className="dot-matrix-surface flex h-full items-center gap-3 rounded-2xl px-3.5 py-2.5 overflow-hidden"
     >
-      {/* Dot-matrix live status badge */}
-      <div className="hidden sm:flex shrink-0 flex-col justify-center border-r border-white/10 pr-3">
-        <div className="flex items-center gap-1.5">
-          <span className="h-2 w-2 rounded-full bg-[#D71921] pulse-crimson" />
-          <span className="font-dot text-xs tracking-widest text-white">LIVE</span>
+      <div className="hidden sm:flex shrink-0 flex-col justify-center border-r border-cos-fg/15 pr-3">
+        <div className="flex items-center gap-2">
+          <span className="relative flex h-3.5 w-3.5 items-center justify-center">
+            <span
+              className={`absolute inset-0 rounded-full border border-dashed border-cos-accent/80 ${
+                isPaused ? "" : "animate-[spin_6s_linear_infinite]"
+              }`}
+            />
+            <span className="h-1.5 w-1.5 rounded-full bg-cos-accent" />
+          </span>
+          <span className="font-dot text-xs tracking-widest text-cos-fg">LIVE</span>
         </div>
-        <span className="font-mono-tech text-[10px] text-[#8E8E93]">
-          {isPaused || isHovered || isFocused ? "PAUSED" : "ROTATING"}
+        <span className="font-mono-tech text-[10px] text-cos-muted">
+          {isPaused ? "PAUSED" : "ROTATING"}
         </span>
       </div>
 
-      <div className="flex min-w-0 flex-1 items-center gap-2">
-        <button
-          type="button"
-          aria-label={`Ticker item ${currentIndex + 1} of ${cards.length}: ${activeCard.title}`}
-          onClick={activeCard.onClick}
-          className={`group flex min-w-0 flex-1 items-center gap-3 rounded-xl border px-3.5 py-2 text-left transition ${
-            activeCard.urgent
-              ? "border-[#D71921]/45 bg-[#D71921]/10 hover:border-[#D71921]"
-              : "border-white/12 bg-black/45 hover:border-white/35"
-          }`}
-        >
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-black/50 text-white">
-            {activeCard.kind === "assignment" && <BookOpen className="h-3.5 w-3.5" />}
-            {activeCard.kind === "reminder" && <Bell className="h-3.5 w-3.5" />}
-            {activeCard.kind === "connect" && <Link2 className="h-3.5 w-3.5 text-[#ff6b72]" />}
+      <div
+        ref={scrollerRef}
+        onWheel={handleWheel}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
+        className="flex flex-1 items-center overflow-x-auto no-scrollbar cursor-grab active:cursor-grabbing select-none py-0.5"
+      >
+        {[0, 1, 2].map((copyIdx) => (
+          <div key={copyIdx} className="flex shrink-0 items-center gap-2.5 pr-2.5">
+            {cards.map((card) => (
+              <button
+                key={`${copyIdx}-${card.key}`}
+                type="button"
+                onClick={() => {
+                  if (dragState.current.moved < 6) {
+                    card.onClick();
+                  }
+                }}
+                className={`group flex shrink-0 items-center gap-3 rounded-xl border px-3.5 py-2 text-left transition ${
+                  card.urgent
+                    ? "border-cos-accent/50 bg-cos-accent/10 hover:border-cos-accent"
+                    : "border-cos-fg/14 bg-cos-bg/65 hover:border-cos-fg/40"
+                }`}
+              >
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-cos-fg/12 bg-cos-bg text-cos-fg">
+                  {card.kind === "assignment" && <BookOpen className="h-3.5 w-3.5 text-cos-accent" />}
+                  {card.kind === "reminder" && <Bell className="h-3.5 w-3.5" />}
+                  {card.kind === "connect" && <Link2 className="h-3.5 w-3.5 text-cos-accent" />}
+                </div>
+                <div className="min-w-[190px] max-w-[270px]">
+                  <div className="flex items-center gap-1.5 font-mono-tech text-[10px] tracking-wider">
+                    <span className={card.urgent ? "text-cos-accent" : "text-cos-muted"}>
+                      {card.badge}
+                    </span>
+                  </div>
+                  <div className="truncate text-xs font-medium text-cos-fg">{card.title}</div>
+                  <div className="truncate font-mono-tech text-[10px] text-cos-muted">{card.meta}</div>
+                </div>
+                <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-cos-muted transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-cos-accent" />
+              </button>
+            ))}
           </div>
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5 font-mono-tech text-[10px] tracking-wider">
-              <span className={activeCard.urgent ? "text-[#ff7379]" : "text-[#8E8E93]"}>
-                {activeCard.badge}
-              </span>
-            </div>
-            <div className="truncate text-xs font-medium text-white">{activeCard.title}</div>
-            <div className="truncate font-mono-tech text-[10px] text-[#8E8E93]">
-              {activeCard.meta}
-            </div>
-          </div>
-          <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-[#8E8E93] transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-white" />
-        </button>
-
-        <div className="flex shrink-0 items-center gap-1">
-          <button
-            type="button"
-            aria-label="Previous ticker item"
-            onClick={() => setActiveIndex((currentIndex - 1 + cards.length) % cards.length)}
-            className="rounded-lg p-1.5 text-[#8E8E93] transition hover:bg-white/10 hover:text-white"
-          >
-            <ChevronLeft className="h-4 w-4" />
-          </button>
-          <span className="min-w-[2.5rem] text-center font-mono-tech text-[10px] text-[#8E8E93]">
-            {currentIndex + 1}/{cards.length}
-          </span>
-          <button
-            type="button"
-            aria-label="Next ticker item"
-            onClick={() => setActiveIndex((currentIndex + 1) % cards.length)}
-            className="rounded-lg p-1.5 text-[#8E8E93] transition hover:bg-white/10 hover:text-white"
-          >
-            <ChevronRight className="h-4 w-4" />
-          </button>
-          <button
-            type="button"
-            aria-label={isPaused ? "Resume ticker rotation" : "Pause ticker rotation"}
-            onClick={() => setIsPaused((paused) => !paused)}
-            className="rounded-lg p-1.5 text-[#8E8E93] transition hover:bg-white/10 hover:text-white"
-          >
-            {isPaused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
-          </button>
-        </div>
+        ))}
       </div>
     </section>
   );

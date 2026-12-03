@@ -25,9 +25,9 @@ export const FOCUS_TRACKS: FocusTrack[] = [
     youtubeEmbedId: "jfKfPfyJRdk",
   },
   {
-    id: "limusic-rain",
+    id: "rain-ambient",
     title: "Monochrome Rain",
-    artist: "Limusic Ambient",
+    artist: "Ambient",
     album: "Midnight Library",
     preset: "rain",
     bpm: 60,

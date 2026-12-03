@@ -19,7 +19,7 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "college-os — Nothing × Limusic Academic Workspace",
+  title: "college-os — Nothing Academic Workspace",
   description:
     "Unified academic command center integrating Google Classroom, Gmail, Calendar, Hobbies, Reminders, and Focus Music.",
 };
@@ -34,7 +34,7 @@ export default function RootLayout({
       lang="en"
       className={`${dotGothic.variable} ${spaceGrotesk.variable} ${jetbrainsMono.variable} dark h-full antialiased`}
     >
-      <body className="min-h-full bg-[#09090B] text-white font-sans selection:bg-[#D71921] selection:text-white">
+      <body className="min-h-full bg-cos-bg text-cos-fg font-sans selection:bg-cos-accent selection:text-cos-bg">
         {children}
       </body>
     </html>

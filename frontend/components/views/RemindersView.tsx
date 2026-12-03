@@ -5,9 +5,11 @@ import {
   BellPlus,
   CalendarPlus,
   Check,
+  ExternalLink,
   Link2,
   Mail,
   Plus,
+  RefreshCw,
   Trash2,
 } from "lucide-react";
 import type { CollegeEmail, ReminderItem } from "@/lib/types";
@@ -18,12 +20,15 @@ interface RemindersViewProps {
   reminders: ReminderItem[];
   emails: CollegeEmail[];
   emailError: string | null;
+  emailEnableUrl: string | null;
+  isSyncing: boolean;
   onCreateReminder: (payload: Omit<ReminderItem, "id" | "created_at">) => Promise<void>;
   onToggleReminder: (id: number, completed: boolean) => Promise<void>;
   onDeleteReminder: (id: number) => Promise<void>;
   onConvertReminderToEvent: (id: number) => Promise<void>;
   onCreateEventFromEmail: (email: CollegeEmail) => Promise<void>;
   onConnect: () => void;
+  onRetrySync: () => Promise<void>;
 }
 
 export function RemindersView({
@@ -32,12 +37,15 @@ export function RemindersView({
   reminders,
   emails,
   emailError,
+  emailEnableUrl,
+  isSyncing,
   onCreateReminder,
   onToggleReminder,
   onDeleteReminder,
   onConvertReminderToEvent,
   onCreateEventFromEmail,
   onConnect,
+  onRetrySync,
 }: RemindersViewProps) {
   const [title, setTitle] = useState("");
   const [date, setDate] = useState(today);
@@ -71,12 +79,12 @@ export function RemindersView({
     <div className="grid flex-1 min-h-0 grid-cols-1 gap-4 lg:grid-cols-12">
       {/* Left: Unified Reminders */}
       <section className="dot-matrix-surface flex flex-col min-h-0 rounded-2xl p-4 lg:col-span-6">
-        <div className="flex items-center justify-between border-b border-white/10 pb-3">
+        <div className="flex items-center justify-between border-b border-cos-fg/12 pb-3">
           <div>
-            <div className="font-mono-tech text-[10px] uppercase tracking-widest text-[#8E8E93]">
+            <div className="font-mono-tech text-[10px] uppercase tracking-widest text-cos-muted">
               TASK QUEUE // TODAY FEEDS CAROUSEL
             </div>
-            <h2 className="font-dot text-lg text-white">REMINDERS ({reminders.length})</h2>
+            <h2 className="font-dot text-lg text-cos-fg">REMINDERS ({reminders.length})</h2>
           </div>
           {toast && (
             <span className="rounded-full border border-emerald-400/40 bg-emerald-400/15 px-2.5 py-0.5 font-mono-tech text-[10px] text-emerald-300">
@@ -92,31 +100,31 @@ export function RemindersView({
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="New reminder..."
-            className="sm:col-span-5 rounded-xl border border-white/12 bg-black/50 px-3 py-2 text-xs text-white placeholder-[#8E8E93] outline-none focus:border-white/40"
+            className="sm:col-span-5 rounded-xl border border-cos-fg/15 bg-cos-bg/80 px-3 py-2 text-xs text-cos-fg placeholder-cos-muted outline-none focus:border-cos-accent"
           />
           <input
             type="date"
             value={date}
             onChange={(e) => setDate(e.target.value)}
-            className="sm:col-span-3 rounded-xl border border-white/12 bg-black/50 px-2.5 py-2 font-mono-tech text-[11px] text-white outline-none"
+            className="sm:col-span-3 rounded-xl border border-cos-fg/15 bg-cos-bg/80 px-2.5 py-2 font-mono-tech text-[11px] text-cos-fg outline-none"
           />
           <input
             type="time"
             value={time}
             onChange={(e) => setTime(e.target.value)}
-            className="sm:col-span-2 rounded-xl border border-white/12 bg-black/50 px-2 py-2 font-mono-tech text-[11px] text-white outline-none"
+            className="sm:col-span-2 rounded-xl border border-cos-fg/15 bg-cos-bg/80 px-2 py-2 font-mono-tech text-[11px] text-cos-fg outline-none"
           />
           <select
             value={priority}
             onChange={(e) => setPriority(e.target.value as "normal" | "urgent")}
-            className="sm:col-span-2 rounded-xl border border-white/12 bg-black/50 px-2 py-2 font-mono-tech text-[11px] text-white outline-none"
+            className="sm:col-span-2 rounded-xl border border-cos-fg/15 bg-cos-bg/80 px-2 py-2 font-mono-tech text-[11px] text-cos-fg outline-none"
           >
             <option value="normal">normal</option>
             <option value="urgent">urgent</option>
           </select>
           <button
             type="submit"
-            className="sm:col-span-12 flex items-center justify-center gap-1.5 rounded-xl bg-white py-2 font-mono-tech text-xs font-semibold text-black transition hover:bg-white/90"
+            className="sm:col-span-12 flex items-center justify-center gap-1.5 rounded-xl bg-cos-accent py-2 font-mono-tech text-xs font-semibold text-cos-bg transition hover:bg-cos-accent-hi"
           >
             <Plus className="h-3.5 w-3.5" />
             ADD REMINDER
@@ -129,10 +137,10 @@ export function RemindersView({
               key={rem.id}
               className={`flex items-center justify-between gap-3 rounded-xl border p-3 transition ${
                 rem.completed
-                  ? "border-white/5 bg-black/25 opacity-60"
+                  ? "border-cos-fg/8 bg-cos-bg/40 opacity-60"
                   : rem.priority === "urgent"
-                  ? "border-[#D71921]/40 bg-[#D71921]/10"
-                  : "border-white/12 bg-black/45"
+                  ? "border-cos-accent/45 bg-cos-accent/10"
+                  : "border-cos-fg/14 bg-cos-bg/65"
               }`}
             >
               <div className="flex items-start gap-3 min-w-0">
@@ -142,7 +150,7 @@ export function RemindersView({
                   className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border transition ${
                     rem.completed
                       ? "border-emerald-400 bg-emerald-400/20 text-emerald-300"
-                      : "border-white/30 hover:border-white"
+                      : "border-cos-fg/35 hover:border-cos-accent"
                   }`}
                 >
                   {rem.completed && <Check className="h-3 w-3" />}
@@ -150,19 +158,15 @@ export function RemindersView({
                 <div className="min-w-0">
                   <div
                     className={`text-xs font-medium ${
-                      rem.completed ? "line-through text-[#8E8E93]" : "text-white"
+                      rem.completed ? "line-through text-cos-muted" : "text-cos-fg"
                     }`}
                   >
                     {rem.title}
                   </div>
-                  <div className="mt-0.5 flex flex-wrap items-center gap-2 font-mono-tech text-[10px] text-[#8E8E93]">
+                  <div className="mt-0.5 flex flex-wrap items-center gap-2 font-mono-tech text-[10px] text-cos-muted">
                     <span>{rem.date === today ? "TODAY" : rem.date}</span>
                     {rem.time && <span>• {rem.time}</span>}
-                    <span
-                      className={
-                        rem.priority === "urgent" ? "text-[#ff7379]" : "text-[#8E8E93]"
-                      }
-                    >
+                    <span className={rem.priority === "urgent" ? "text-cos-accent" : "text-cos-muted"}>
                       • {rem.priority.toUpperCase()}
                     </span>
                     <span>• {rem.source.toUpperCase()}</span>
@@ -178,7 +182,7 @@ export function RemindersView({
                     await onConvertReminderToEvent(rem.id);
                     flashToast("Added to Calendar");
                   }}
-                  className="rounded-lg border border-white/10 p-1.5 text-[#8E8E93] transition hover:border-white/30 hover:text-white"
+                  className="rounded-lg border border-cos-fg/14 p-1.5 text-cos-muted transition hover:border-cos-accent/50 hover:text-cos-fg"
                 >
                   <CalendarPlus className="h-3.5 w-3.5" />
                 </button>
@@ -186,7 +190,7 @@ export function RemindersView({
                   type="button"
                   title="Delete reminder"
                   onClick={() => onDeleteReminder(rem.id)}
-                  className="rounded-lg border border-white/10 p-1.5 text-[#8E8E93] transition hover:border-[#D71921]/40 hover:text-[#ff6b72]"
+                  className="rounded-lg border border-cos-fg/14 p-1.5 text-cos-muted transition hover:border-cos-accent/50 hover:text-cos-accent"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>
@@ -198,28 +202,28 @@ export function RemindersView({
 
       {/* Right: Filtered College Gmail Feed */}
       <section className="dot-matrix-surface flex flex-col min-h-0 rounded-2xl p-4 lg:col-span-6">
-        <div className="flex items-center justify-between border-b border-white/10 pb-3">
+        <div className="flex items-center justify-between border-b border-cos-fg/12 pb-3">
           <div>
-            <div className="font-mono-tech text-[10px] uppercase tracking-widest text-[#8E8E93]">
+            <div className="font-mono-tech text-[10px] uppercase tracking-widest text-cos-muted">
               GMAIL FILTER // ASSIGNMENT, EXAM, LECTURE, DEADLINE, QUIZ, NOTICE
             </div>
-            <h2 className="font-dot text-lg text-white">COLLEGE MAIL ({emails.length})</h2>
+            <h2 className="font-dot text-lg text-cos-fg">COLLEGE MAIL ({emails.length})</h2>
           </div>
-          <Mail className="h-4 w-4 text-[#8E8E93]" />
+          <Mail className="h-4 w-4 text-cos-muted" />
         </div>
 
         {!connected ? (
           <div className="flex flex-1 flex-col items-center justify-center text-center p-6">
-            <Link2 className="h-8 w-8 text-[#ff6b72]" />
-            <p className="mt-3 text-sm font-medium text-white">Gmail feed is disconnected</p>
-            <p className="mt-1 max-w-sm text-xs text-[#8E8E93]">
+            <Link2 className="h-8 w-8 text-cos-accent" />
+            <p className="mt-3 text-sm font-medium text-cos-fg">Gmail feed is disconnected</p>
+            <p className="mt-1 max-w-sm text-xs text-cos-muted">
               Connect your Google account to automatically filter exam notices, lecture updates,
               and assignment emails here.
             </p>
             <button
               type="button"
               onClick={onConnect}
-              className="mt-4 rounded-full bg-white px-4 py-2 font-mono-tech text-xs font-semibold text-black"
+              className="mt-4 rounded-full bg-cos-accent px-4 py-2 font-mono-tech text-xs font-semibold text-cos-bg"
             >
               CONNECT GOOGLE
             </button>
@@ -227,27 +231,50 @@ export function RemindersView({
         ) : (
           <div className="mt-3 flex-1 space-y-2.5 overflow-y-auto slim-scroll pr-1">
             {emailError && (
-              <div className="rounded-xl border border-[#D71921]/40 bg-[#D71921]/10 px-3 py-2 font-mono-tech text-xs text-[#ff8b90]">
-                {emailError}
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-cos-accent/45 bg-cos-accent/12 px-3.5 py-3">
+                <p className="font-mono-tech text-xs text-cos-accent-hi flex-1 min-w-[200px]">
+                  {emailError}
+                </p>
+                <div className="flex items-center gap-2 shrink-0">
+                  {emailEnableUrl && (
+                    <a
+                      href={emailEnableUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 rounded-full bg-cos-accent px-3.5 py-1.5 font-mono-tech text-[11px] font-semibold text-cos-bg"
+                    >
+                      ENABLE API <ExternalLink className="h-3 w-3" />
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    disabled={isSyncing}
+                    onClick={() => void onRetrySync()}
+                    className="inline-flex items-center gap-1 rounded-full border border-cos-fg/25 px-3 py-1.5 font-mono-tech text-[11px] text-cos-fg hover:border-cos-accent disabled:opacity-50"
+                  >
+                    <RefreshCw className={`h-3 w-3 ${isSyncing ? "animate-spin" : ""}`} />
+                    RETRY SYNC
+                  </button>
+                </div>
               </div>
             )}
 
             {emails.map((email) => (
               <div
                 key={email.id}
-                className="rounded-xl border border-white/12 bg-black/45 p-3.5 transition hover:border-white/25"
+                className="rounded-xl border border-cos-fg/14 bg-cos-bg/65 p-3.5 transition hover:border-cos-fg/30"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2 font-mono-tech text-[10px] text-[#8E8E93]">
+                    <div className="flex items-center gap-2 font-mono-tech text-[10px] text-cos-muted">
                       {email.unread && (
-                        <span className="h-1.5 w-1.5 rounded-full bg-[#D71921]" />
+                        <span className="h-1.5 w-1.5 rounded-full bg-cos-accent" />
                       )}
                       <span className="truncate">{email.from}</span>
                     </div>
-                    <h3 className="mt-1 text-xs font-semibold text-white">{email.subject}</h3>
+                    <h3 className="mt-1 text-xs font-semibold text-cos-fg">{email.subject}</h3>
                   </div>
-                  <span className="shrink-0 font-mono-tech text-[10px] text-[#8E8E93]">
+                  <span className="shrink-0 font-mono-tech text-[10px] text-cos-muted">
                     {email.iso_date
                       ? new Date(email.iso_date).toLocaleDateString("en-US", {
                           month: "short",
@@ -257,7 +284,7 @@ export function RemindersView({
                   </span>
                 </div>
 
-                <p className="mt-1.5 line-clamp-2 text-xs text-[#8E8E93]">{email.snippet}</p>
+                <p className="mt-1.5 line-clamp-2 text-xs text-cos-muted">{email.snippet}</p>
 
                 <div className="mt-2.5 flex items-center gap-2">
                   <button
@@ -275,7 +302,7 @@ export function RemindersView({
                       });
                       flashToast("Saved to Reminders");
                     }}
-                    className="flex items-center gap-1 rounded-full border border-white/15 bg-white/5 px-2.5 py-1 font-mono-tech text-[10px] text-white transition hover:bg-white/15"
+                    className="flex items-center gap-1 rounded-full border border-cos-fg/18 bg-cos-fg/8 px-2.5 py-1 font-mono-tech text-[10px] text-cos-fg transition hover:border-cos-accent hover:text-cos-accent"
                   >
                     <BellPlus className="h-3 w-3" />
                     + REMINDER
@@ -286,7 +313,7 @@ export function RemindersView({
                       await onCreateEventFromEmail(email);
                       flashToast("Added to Calendar");
                     }}
-                    className="flex items-center gap-1 rounded-full border border-white/15 bg-white/5 px-2.5 py-1 font-mono-tech text-[10px] text-white transition hover:bg-white/15"
+                    className="flex items-center gap-1 rounded-full border border-cos-fg/18 bg-cos-fg/8 px-2.5 py-1 font-mono-tech text-[10px] text-cos-fg transition hover:border-cos-accent hover:text-cos-accent"
                   >
                     <CalendarPlus className="h-3 w-3" />
                     + CALENDAR
@@ -296,7 +323,7 @@ export function RemindersView({
             ))}
 
             {emails.length === 0 && !emailError && (
-              <div className="flex h-40 items-center justify-center rounded-xl border border-dashed border-white/10 font-mono-tech text-xs text-[#8E8E93]">
+              <div className="flex h-40 items-center justify-center rounded-xl border border-dashed border-cos-fg/14 font-mono-tech text-xs text-cos-muted">
                 NO MATCHING COLLEGE EMAILS FOUND
               </div>
             )}
