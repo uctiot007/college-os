@@ -20,3 +20,14 @@ desktop/resources-api/
 backend/build/
 backend/dist/
 *.spec
+
+# local secrets and per-user data
+backend/.api_token
+backend/.store_key
+backend/oauth_client.enc
+*.enc
+# e2e
+e2e/node_modules/
+e2e/test-results/
+e2e/screens/
+e2e/playwright-report/

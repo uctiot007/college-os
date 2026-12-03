@@ -14,7 +14,70 @@ import type {
   MusicSearchResponse,
   MusicTrack,
   ReminderItem,
+  SetupStatus,
 } from "./types";
+
+export interface ShieldStatus {
+  enabled: boolean;
+  mode: "lists" | "fallback" | "off";
+  blockedCount: number;
+  recent: string[];
+}
+
+declare global {
+  interface Window {
+    collegeOSDesktop?: {
+      isDesktop: boolean;
+      platform: string;
+      getApiToken: () => Promise<string>;
+      shield?: {
+        status: () => Promise<ShieldStatus>;
+        setEnabled: (enabled: boolean) => Promise<ShieldStatus>;
+      };
+      openExternal?: (url: string) => Promise<void>;
+    };
+  }
+}
+
+let tokenPromise: Promise<string> | null = null;
+
+/**
+ * The local backend requires a per-launch session token on every call.
+ * Desktop: the Electron shell hands it over through the preload bridge.
+ * Dev (next dev): set NEXT_PUBLIC_COLLEGE_OS_TOKEN to the value in backend/.api_token.
+ */
+function getApiToken(): Promise<string> {
+  if (!tokenPromise) {
+    const bridge = typeof window !== "undefined" ? window.collegeOSDesktop : undefined;
+    tokenPromise = bridge?.getApiToken
+      ? bridge.getApiToken()
+      : Promise.resolve(process.env.NEXT_PUBLIC_COLLEGE_OS_TOKEN || readTokenFromHash());
+    tokenPromise.catch(() => {
+      tokenPromise = null;
+    });
+  }
+  return tokenPromise;
+}
+
+/** Browser testing/dev fallback: http://127.0.0.1:PORT/#token=... (kept out of history). */
+function readTokenFromHash(): string {
+  if (typeof window === "undefined") return "";
+  const m = window.location.hash.match(/token=([a-f0-9]{16,128})/i);
+  if (m) {
+    try {
+      window.sessionStorage.setItem("cos-token", m[1]);
+      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    } catch {
+      // ignore
+    }
+    return m[1];
+  }
+  try {
+    return window.sessionStorage.getItem("cos-token") || "";
+  } catch {
+    return "";
+  }
+}
 
 function getApiBase(): string {
   if (process.env.NEXT_PUBLIC_API_URL) return process.env.NEXT_PUBLIC_API_URL;
@@ -24,26 +87,60 @@ function getApiBase(): string {
   return "http://127.0.0.1:8000";
 }
 
+export class ApiError extends Error {
+  constructor(public status: number, public detail: string) {
+    super(`API ${status}: ${detail}`);
+  }
+}
+
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
+  const token = await getApiToken();
   const res = await fetch(`${getApiBase()}${path}`, {
     ...options,
     headers: {
       "Content-Type": "application/json",
+      "X-College-OS-Token": token,
       ...(options?.headers || {}),
     },
     cache: "no-store",
+    credentials: "omit",
   });
 
   if (!res.ok) {
     const text = await res.text().catch(() => "");
-    throw new Error(`API ${res.status}: ${text || res.statusText}`);
+    let detail = text || res.statusText;
+    try {
+      const parsed = JSON.parse(text);
+      if (parsed?.detail) detail = typeof parsed.detail === "string" ? parsed.detail : JSON.stringify(parsed.detail);
+    } catch {
+      // not JSON
+    }
+    throw new ApiError(res.status, detail);
   }
   return res.json() as Promise<T>;
 }
 
 export const api = {
-  getDashboard: (refresh = false) =>
-    request<DashboardData>(`/api/dashboard${refresh ? "?refresh=true" : ""}`),
+  getDashboard: (refresh = false, localOnly = false) =>
+    request<DashboardData>(
+      `/api/dashboard${refresh ? "?refresh=true" : localOnly ? "?local_only=true" : ""}`
+    ),
+
+  // First-run setup (bring your own Google OAuth client)
+  getSetupStatus: () => request<SetupStatus>("/api/setup/status"),
+  importOAuthClient: (clientJson: string) =>
+    request<SetupStatus>("/api/setup/client", {
+      method: "POST",
+      body: JSON.stringify({ client_json: clientJson }),
+    }),
+  removeOAuthClient: () => request<SetupStatus>("/api/setup/client", { method: "DELETE" }),
+
+  // Backend-side personal settings
+  putBackendSettings: (payload: { gmail_query: string; college_domain: string }) =>
+    request<{ gmail_query: string; college_domain: string }>("/api/settings", {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
 
   getAuthStatus: () => request<AuthStatus>("/auth/status"),
   loginGoogle: () =>
@@ -155,8 +252,10 @@ export const api = {
     request<MusicLyricsResponse>(
       `/api/music/lyrics?artist=${encodeURIComponent(artist)}&title=${encodeURIComponent(title)}`
     ),
-  getMusicLibrary: (refresh = false) =>
-    request<MusicLibraryResponse>(`/api/music/library${refresh ? "?refresh=true" : ""}`),
+  getMusicLibrary: (refresh = false, cachedOnly = false) =>
+    request<MusicLibraryResponse>(
+      `/api/music/library${refresh ? "?refresh=true" : cachedOnly ? "?cached_only=true" : ""}`
+    ),
   createMusicPlaylist: (payload: { name: string; description?: string; pinned?: boolean }) =>
     request<MusicPlaylist>("/api/music/playlists", {
       method: "POST",

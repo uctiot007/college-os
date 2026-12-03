@@ -53,6 +53,8 @@ export interface HobbyItem {
   notes?: string | null;
   tasks: HobbyTask[];
   created_at: string;
+  done_this_week?: number;
+  recent_days?: string[];
 }
 
 export interface CourseItem {
@@ -240,4 +242,15 @@ export interface MusicLyricsResponse {
   track_name?: string;
   artist_name?: string;
   source: string;
+}
+
+export interface SetupStatus {
+  client_configured: boolean;
+  client_source: "imported" | "legacy-file" | null;
+  client_id_hint: string | null;
+  project_id: string | null;
+  google_connected: boolean;
+  google_email: string | null;
+  youtube_connected: boolean;
+  youtube_channel: string | null;
 }

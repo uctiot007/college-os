@@ -217,19 +217,19 @@ export function TickerCarousel({
       }}
       className="dot-matrix-surface flex h-full items-center gap-3 rounded-2xl px-3.5 py-2.5 overflow-hidden"
     >
-      <div className="hidden sm:flex shrink-0 flex-col justify-center border-r border-[#D4BE98]/15 pr-3">
+      <div className="hidden sm:flex shrink-0 flex-col justify-center border-r border-cos-fg/15 pr-3">
         <div className="flex items-center gap-2">
           <span className="relative flex h-3.5 w-3.5 items-center justify-center">
             <span
-              className={`absolute inset-0 rounded-full border border-dashed border-[#E78A4E]/80 ${
+              className={`absolute inset-0 rounded-full border border-dashed border-cos-accent/80 ${
                 isPaused ? "" : "animate-[spin_6s_linear_infinite]"
               }`}
             />
-            <span className="h-1.5 w-1.5 rounded-full bg-[#E78A4E]" />
+            <span className="h-1.5 w-1.5 rounded-full bg-cos-accent" />
           </span>
-          <span className="font-dot text-xs tracking-widest text-[#D4BE98]">LIVE</span>
+          <span className="font-dot text-xs tracking-widest text-cos-fg">LIVE</span>
         </div>
-        <span className="font-mono-tech text-[10px] text-[#9B8B70]">
+        <span className="font-mono-tech text-[10px] text-cos-muted">
           {isPaused ? "PAUSED" : "ROTATING"}
         </span>
       </div>
@@ -256,25 +256,25 @@ export function TickerCarousel({
                 }}
                 className={`group flex shrink-0 items-center gap-3 rounded-xl border px-3.5 py-2 text-left transition ${
                   card.urgent
-                    ? "border-[#E78A4E]/50 bg-[#E78A4E]/10 hover:border-[#E78A4E]"
-                    : "border-[#D4BE98]/14 bg-[#141617]/65 hover:border-[#D4BE98]/40"
+                    ? "border-cos-accent/50 bg-cos-accent/10 hover:border-cos-accent"
+                    : "border-cos-fg/14 bg-cos-bg/65 hover:border-cos-fg/40"
                 }`}
               >
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#D4BE98]/12 bg-[#141617] text-[#D4BE98]">
-                  {card.kind === "assignment" && <BookOpen className="h-3.5 w-3.5 text-[#E78A4E]" />}
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-cos-fg/12 bg-cos-bg text-cos-fg">
+                  {card.kind === "assignment" && <BookOpen className="h-3.5 w-3.5 text-cos-accent" />}
                   {card.kind === "reminder" && <Bell className="h-3.5 w-3.5" />}
-                  {card.kind === "connect" && <Link2 className="h-3.5 w-3.5 text-[#E78A4E]" />}
+                  {card.kind === "connect" && <Link2 className="h-3.5 w-3.5 text-cos-accent" />}
                 </div>
                 <div className="min-w-[190px] max-w-[270px]">
                   <div className="flex items-center gap-1.5 font-mono-tech text-[10px] tracking-wider">
-                    <span className={card.urgent ? "text-[#E78A4E]" : "text-[#9B8B70]"}>
+                    <span className={card.urgent ? "text-cos-accent" : "text-cos-muted"}>
                       {card.badge}
                     </span>
                   </div>
-                  <div className="truncate text-xs font-medium text-[#D4BE98]">{card.title}</div>
-                  <div className="truncate font-mono-tech text-[10px] text-[#9B8B70]">{card.meta}</div>
+                  <div className="truncate text-xs font-medium text-cos-fg">{card.title}</div>
+                  <div className="truncate font-mono-tech text-[10px] text-cos-muted">{card.meta}</div>
                 </div>
-                <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-[#9B8B70] transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[#E78A4E]" />
+                <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-cos-muted transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-cos-accent" />
               </button>
             ))}
           </div>

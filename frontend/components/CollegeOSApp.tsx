@@ -11,6 +11,8 @@ import {
   Compass,
   Disc3,
   RefreshCw,
+  Settings2,
+  Shield,
 } from "lucide-react";
 import { api } from "@/lib/api";
 import type {
@@ -23,7 +25,12 @@ import type {
   ReminderItem,
   ViewMode,
 } from "@/lib/types";
+import { SettingsProvider, useSettings } from "@/lib/settings";
 import { CalendarWidget } from "./CalendarWidget";
+import { Constellation } from "./Constellation";
+import { SettingsPanel } from "./SettingsPanel";
+import { SetupWizard } from "./SetupWizard";
+import { TiltCard } from "./TiltCard";
 import { CommandPalette } from "./CommandPalette";
 import { ConnectionRing } from "./ConnectionRing";
 import { MusicProvider, useMusic } from "./MusicContext";
@@ -60,12 +67,30 @@ function CollegeOSShell() {
   const [backendError, setBackendError] = useState<string | null>(null);
   const [clock, setClock] = useState<string>("");
   const [clientToday, setClientToday] = useState<string>("2026-12-02");
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsQuery, setSettingsQuery] = useState("");
+  const [setupOpen, setSetupOpen] = useState(false);
+  const [shieldBlocked, setShieldBlocked] = useState<number | null>(null);
+  const { get: getSetting } = useSettings();
+  const layout = getSetting<string>("overview.layout");
+  const motionSetting = getSetting<"full" | "reduced" | "off">("workbench.motion");
+  const clockFormat = getSetting<string>("overview.clockFormat");
+  const greetingName = getSetting<string>("overview.greetingName");
+  const graphNodes = getSetting<string[]>("overview.graphNodes");
+  const graphLabels = getSetting<"smart" | "all" | "hover">("overview.graphLabels");
+  const showTicker = getSetting<boolean>("overview.showTicker");
+  const tiltOn = motionSetting === "full";
+
+  const openSettings = useCallback((query = "") => {
+    setSettingsQuery(query);
+    setSettingsOpen(true);
+  }, []);
 
   const { nowPlayingTitle, nowPlayingArtist, isPlaying, bars } = useMusic();
 
-  const loadDashboard = useCallback(async (forceRefresh = false) => {
+  const loadDashboard = useCallback(async (forceRefresh = false, localOnly = false) => {
     try {
-      const data = await api.getDashboard(forceRefresh);
+      const data = await api.getDashboard(forceRefresh, localOnly);
       setDashboard(data);
       setBackendError(null);
     } catch (err) {
@@ -105,7 +130,7 @@ function CollegeOSShell() {
     const update = () => {
       setClock(
         new Date().toLocaleTimeString("en-US", {
-          hour12: false,
+          hour12: clockFormat === "12h",
           hour: "2-digit",
           minute: "2-digit",
           second: "2-digit",
@@ -118,6 +143,37 @@ function CollegeOSShell() {
     return () => {
       window.clearTimeout(initTimer);
       window.clearInterval(t);
+    };
+  }, [clockFormat]);
+
+  // First run: no Google app configured yet → open setup once.
+  const credentialsConfigured = dashboard?.auth.credentials_configured;
+  useEffect(() => {
+    if (credentialsConfigured !== false) return;
+    try {
+      if (window.localStorage.getItem("college-os.setup-dismissed") === "1") return;
+    } catch {
+      // ignore
+    }
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- open the first-run wizard
+    setSetupOpen(true);
+  }, [credentialsConfigured]);
+
+  // Shield counter in the header (desktop app only).
+  useEffect(() => {
+    const bridge = window.collegeOSDesktop;
+    if (!bridge?.shield) return;
+    let alive = true;
+    const poll = () =>
+      bridge.shield
+        ?.status()
+        .then((st) => alive && setShieldBlocked(st.enabled ? st.blockedCount : null))
+        .catch(() => {});
+    void poll();
+    const id = window.setInterval(poll, 5000);
+    return () => {
+      alive = false;
+      window.clearInterval(id);
     };
   }, []);
 
@@ -143,7 +199,10 @@ function CollegeOSShell() {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setPaletteOpen((prev) => !prev);
-      } else if (e.key === "Escape" && !paletteOpen && !authModalOpen && view !== "overview") {
+      } else if ((e.metaKey || e.ctrlKey) && e.key === ",") {
+        e.preventDefault();
+        openSettings();
+      } else if (e.key === "Escape" && !paletteOpen && !authModalOpen && !settingsOpen && !setupOpen && view !== "overview") {
         const tag = (e.target as HTMLElement | null)?.tagName;
         if (tag !== "INPUT" && tag !== "TEXTAREA" && tag !== "SELECT") {
           setView("overview");
@@ -152,7 +211,7 @@ function CollegeOSShell() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [paletteOpen, authModalOpen, view]);
+  }, [paletteOpen, authModalOpen, settingsOpen, setupOpen, view, openSettings]);
 
   const handleConnectGoogle = async () => {
     const res = await api.loginGoogle();
@@ -177,32 +236,32 @@ function CollegeOSShell() {
 
   const handleCreateEvent = async (payload: Omit<CalendarEvent, "id" | "created_at">) => {
     await api.createEvent(payload);
-    await loadDashboard(false);
+    await loadDashboard(false, true);
   };
 
   const handleDeleteEvent = async (id: number) => {
     await api.deleteEvent(id);
-    await loadDashboard(false);
+    await loadDashboard(false, true);
   };
 
   const handleCreateReminder = async (payload: Omit<ReminderItem, "id" | "created_at">) => {
     await api.createReminder(payload);
-    await loadDashboard(false);
+    await loadDashboard(false, true);
   };
 
   const handleToggleReminder = async (id: number, completed: boolean) => {
     await api.updateReminder(id, { completed });
-    await loadDashboard(false);
+    await loadDashboard(false, true);
   };
 
   const handleDeleteReminder = async (id: number) => {
     await api.deleteReminder(id);
-    await loadDashboard(false);
+    await loadDashboard(false, true);
   };
 
   const handleConvertReminderToEvent = async (id: number) => {
     await api.convertReminderToEvent(id);
-    await loadDashboard(false);
+    await loadDashboard(false, true);
   };
 
   const handleCreateEventFromEmail = async (email: CollegeEmail) => {
@@ -214,7 +273,7 @@ function CollegeOSShell() {
       location: "College Notice",
       description: email.snippet,
     });
-    await loadDashboard(false);
+    await loadDashboard(false, true);
   };
 
   const handleCreateHobby = async (payload: {
@@ -226,12 +285,12 @@ function CollegeOSShell() {
     tasks?: HobbyTask[];
   }) => {
     await api.createHobby(payload);
-    await loadDashboard(false);
+    await loadDashboard(false, true);
   };
 
   const handleCheckinHobby = async (id: number) => {
     await api.checkinHobby(id);
-    await loadDashboard(false);
+    await loadDashboard(false, true);
   };
 
   const handleUpdateHobby = async (
@@ -239,12 +298,12 @@ function CollegeOSShell() {
     payload: Partial<Omit<HobbyItem, "id" | "created_at">>
   ) => {
     await api.updateHobby(id, payload);
-    await loadDashboard(false);
+    await loadDashboard(false, true);
   };
 
   const handleDeleteHobby = async (id: number) => {
     await api.deleteHobby(id);
-    await loadDashboard(false);
+    await loadDashboard(false, true);
   };
 
   const handleSaveCourseNote = async (
@@ -253,7 +312,7 @@ function CollegeOSShell() {
     content: string
   ) => {
     await api.upsertCourseNote(courseId, courseName, content);
-    await loadDashboard(false);
+    await loadDashboard(false, true);
   };
 
   const auth = dashboard?.auth || DEFAULT_AUTH;
@@ -307,15 +366,120 @@ function CollegeOSShell() {
     },
   ];
 
+  const greeting = (() => {
+    const h = new Date().getHours();
+    const part = h < 5 ? "Late night" : h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
+    return greetingName ? `${part}, ${greetingName}` : part;
+  })();
+
+  const openFromGraph = useCallback((v: ViewMode) => setView(v), []);
+
+  const headerControls = (
+    <div className="flex items-center gap-2">
+      {shieldBlocked !== null && (
+        <button
+          type="button"
+          onClick={() => openSettings("shield")}
+          title="Shield: ads and trackers blocked this session"
+          className="hidden sm:flex items-center gap-1 rounded-full border border-cos-fg/15 bg-cos-surface/90 px-2.5 py-1.5 font-mono-tech text-[10px] text-cos-muted hover:text-cos-fg"
+        >
+          <Shield className="h-3 w-3 text-cos-accent" />
+          {shieldBlocked}
+        </button>
+      )}
+      <button
+        type="button"
+        onClick={() => setPaletteOpen(true)}
+        aria-label="Command palette"
+        className="flex items-center gap-1.5 rounded-full border border-cos-fg/20 bg-cos-surface/90 px-3 py-1.5 font-mono-tech text-[11px] text-cos-muted transition hover:border-cos-accent/60 hover:text-cos-fg"
+      >
+        <Command className="h-3 w-3" />
+        <span>K</span>
+      </button>
+      <button
+        type="button"
+        onClick={() => openSettings()}
+        aria-label="Settings"
+        title="Settings (Cmd/Ctrl + ,)"
+        className="flex h-8 w-8 items-center justify-center rounded-full border border-cos-fg/20 bg-cos-surface/90 text-cos-muted transition hover:border-cos-accent/60 hover:text-cos-fg"
+      >
+        <Settings2 className="h-3.5 w-3.5" />
+      </button>
+      <ConnectionRing
+        auth={auth}
+        isSyncing={isSyncing || loading}
+        isOpen={authModalOpen}
+        onOpenChange={setAuthModalOpen}
+        onConnect={handleConnectGoogle}
+        onDisconnect={handleDisconnectGoogle}
+        onRefresh={handleRefreshSync}
+        onOpenSetup={() => setSetupOpen(true)}
+      />
+    </div>
+  );
+
+  const renderNavCard = (card: (typeof navCards)[number], compact: boolean) => {
+    const Icon = card.icon;
+    return (
+      <TiltCard
+        key={card.id}
+        enabled={tiltOn}
+        type="button"
+        onClick={() => setView(card.id)}
+        data-testid={`nav-${card.id}`}
+        style={card.isMusic && isPlaying ? { boxShadow: "inset 0 0 60px color-mix(in srgb, var(--cos-accent) 14%, transparent)" } : undefined}
+        className={`dot-matrix-surface cos-float cos-density-pad group relative flex items-center justify-between gap-3 rounded-2xl text-left hover:border-cos-accent/60 active:scale-[0.99] ${
+          compact ? "px-4 py-3" : "px-5 py-4"
+        }`}
+      >
+        <div className="flex min-w-0 items-center gap-3">
+          <div className={`flex shrink-0 items-center justify-center rounded-xl border border-cos-fg/15 bg-cos-bg/75 text-cos-fg transition group-hover:border-cos-accent/50 group-hover:text-cos-accent ${compact ? "h-9 w-9" : "h-11 w-11"}`}>
+            <Icon className={compact ? "h-4 w-4" : "h-5 w-5"} />
+          </div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <span className={`font-dot tracking-wider text-cos-fg ${compact ? "text-lg" : "text-xl sm:text-2xl"}`}>{card.title}</span>
+              {card.urgent && <span className="h-2 w-2 rounded-full bg-cos-accent" />}
+            </div>
+            <p className="mt-0.5 truncate text-[11px] text-cos-muted">{card.subtitle}</p>
+          </div>
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          {card.id === "music" && isPlaying ? (
+            <div className="hidden sm:flex items-end gap-[3px] h-5 px-1">
+              {bars.slice(0, 6).map((b, i) => (
+                <span key={i} className="w-[3px] rounded-full bg-cos-accent transition-all duration-75" style={{ height: `${Math.max(4, Math.round(b * 20))}px` }} />
+              ))}
+            </div>
+          ) : (
+            <span
+              className={`rounded-full border px-2 py-0.5 font-mono-tech text-[10px] tracking-wider ${
+                card.urgent ? "border-cos-accent/55 bg-cos-accent/15 text-cos-accent" : "border-cos-fg/15 bg-cos-bg/65 text-cos-muted"
+              }`}
+            >
+              {card.badge}
+            </span>
+          )}
+          {!compact && (
+            <ArrowUpRight className="h-4 w-4 text-cos-muted transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-cos-accent" />
+          )}
+        </div>
+      </TiltCard>
+    );
+  };
+
+  const pendingSoon = (dashboard?.assignments || []).filter((a) => !a.is_submitted && a.is_upcoming).length;
+
   return (
-    <div className="dot-matrix-bg min-h-screen lg:h-screen lg:overflow-hidden text-[#D4BE98] flex flex-col p-4 sm:p-6">
+    <div className="dot-matrix-bg relative min-h-screen lg:h-screen lg:overflow-hidden text-cos-fg flex flex-col p-4 sm:p-6">
+      <div className="cos-aurora" aria-hidden />
       {backendError && (
-        <div className="mb-3 flex items-center justify-between rounded-xl border border-[#E78A4E]/50 bg-[#E78A4E]/15 px-4 py-2 font-mono-tech text-xs text-[#E78A4E]">
+        <div className="relative z-10 mb-3 flex items-center justify-between rounded-xl border border-cos-accent/50 bg-cos-accent/15 px-4 py-2 font-mono-tech text-xs text-cos-accent">
           <span>BACKEND OFFLINE // {backendError}</span>
           <button
             type="button"
             onClick={() => void loadDashboard(false)}
-            className="flex items-center gap-1 rounded-full border border-[#D4BE98]/25 px-2.5 py-0.5 text-[#D4BE98] hover:bg-[#D4BE98]/10"
+            className="flex items-center gap-1 rounded-full border border-cos-fg/25 px-2.5 py-0.5 text-cos-fg hover:bg-cos-fg/10"
           >
             <RefreshCw className="h-3 w-3" /> RETRY
           </button>
@@ -325,14 +489,14 @@ function CollegeOSShell() {
       <AnimatePresence mode="wait">
         {view === "overview" ? (
           <motion.main
-            key="overview"
+            key={`overview-${layout}`}
             initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
             transition={{ duration: 0.2 }}
-            className="grid flex-1 min-h-0 grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-12"
+            className="relative z-10 grid flex-1 min-h-0 grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-12"
+            data-testid={`overview-${layout}`}
           >
-            {/* LEFT COLUMN (~58%): CALENDAR Widget + Bottom Auto-Scrolling Carousel */}
             <div className="flex min-h-0 flex-col gap-4 lg:col-span-7">
               <div className="flex-[76] min-h-[430px] lg:min-h-0">
                 <CalendarWidget
@@ -345,115 +509,72 @@ function CollegeOSShell() {
                   onJumpToCoursework={() => setView("coursework")}
                 />
               </div>
-
-              <div className="flex-[18] min-h-[82px] lg:max-h-[108px]">
-                <TickerCarousel
-                  connected={auth.connected}
-                  earliestAssignment={dashboard?.earliest_assignment || null}
-                  todayReminders={dashboard?.today_reminders || []}
-                  onClickAssignment={() => setView("coursework")}
-                  onClickReminder={() => setView("reminders")}
-                  onClickConnect={() => setAuthModalOpen(true)}
-                />
-              </div>
-            </div>
-
-            {/* RIGHT COLUMN (~42%): Top-Right Connection Ring + 4 Stacked Navigation Cards */}
-            <div className="flex min-h-0 flex-col gap-4 lg:col-span-5">
-              <div className="flex items-center justify-between gap-3 pt-0.5">
-                <div className="flex items-center gap-2.5">
-                  <span className="font-dot text-sm tracking-[0.2em] text-[#D4BE98]">
-                    COLLEGE-OS
-                  </span>
-                  <span className="hidden sm:inline font-mono-tech text-[11px] text-[#9B8B70]">
-                    {clock || "--:--:--"}
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => setPaletteOpen(true)}
-                    className="flex items-center gap-1.5 rounded-full border border-[#D4BE98]/20 bg-[#1B1E20]/90 px-3 py-1.5 font-mono-tech text-[11px] text-[#9B8B70] transition hover:border-[#E78A4E]/60 hover:text-[#D4BE98]"
-                  >
-                    <Command className="h-3 w-3" />
-                    <span>K</span>
-                  </button>
-
-                  <ConnectionRing
-                    auth={auth}
-                    isSyncing={isSyncing || loading}
-                    isOpen={authModalOpen}
-                    onOpenChange={setAuthModalOpen}
-                    onConnect={handleConnectGoogle}
-                    onDisconnect={handleDisconnectGoogle}
-                    onRefresh={handleRefreshSync}
+              {showTicker && (
+                <div className="flex-[18] min-h-[82px] lg:max-h-[108px]">
+                  <TickerCarousel
+                    connected={auth.connected}
+                    earliestAssignment={dashboard?.earliest_assignment || null}
+                    todayReminders={dashboard?.today_reminders || []}
+                    onClickAssignment={() => setView("coursework")}
+                    onClickReminder={() => setView("reminders")}
+                    onClickConnect={() => (auth.credentials_configured ? setAuthModalOpen(true) : setSetupOpen(true))}
                   />
                 </div>
+              )}
+            </div>
+
+            <div className="flex min-h-0 flex-col gap-4 lg:col-span-5">
+              <div className="flex items-center justify-between gap-3 pt-0.5">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2.5">
+                    <span className="font-dot text-sm tracking-[0.2em] text-cos-fg">COLLEGE-OS</span>
+                    <span className="hidden sm:inline font-mono-tech text-[11px] text-cos-muted">{clock || "--:--:--"}</span>
+                  </div>
+                  <p className="mt-0.5 truncate text-xs text-cos-muted" data-testid="greeting">{greeting}</p>
+                </div>
+                {headerControls}
               </div>
 
-              <div className="grid flex-1 min-h-0 grid-rows-4 gap-3.5">
-                {navCards.map((card) => {
-                  const Icon = card.icon;
-                  return (
-                    <button
-                      key={card.id}
-                      type="button"
-                      onClick={() => setView(card.id)}
-                      style={
-                        card.isMusic && isPlaying
-                          ? { boxShadow: "inset 0 0 60px rgba(231, 138, 78, 0.14)" }
-                          : undefined
-                      }
-                      className="dot-matrix-surface group relative flex items-center justify-between gap-4 rounded-2xl px-5 py-4 text-left transition-all duration-200 hover:border-[#E78A4E]/60 hover:bg-[#1F2325] hover:shadow-[0_0_28px_rgba(231,138,78,0.08)] active:scale-[0.995]"
-                    >
-                      <div className="flex items-center gap-4 min-w-0">
-                        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#D4BE98]/15 bg-[#141617]/75 text-[#D4BE98] transition group-hover:border-[#E78A4E]/50 group-hover:text-[#E78A4E]">
-                          <Icon className="h-5 w-5" />
-                        </div>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2">
-                            <span className="font-dot text-xl sm:text-2xl tracking-wider text-[#D4BE98]">
-                              {card.title}
-                            </span>
-                            {card.urgent && (
-                              <span className="h-2 w-2 rounded-full bg-[#E78A4E]" />
-                            )}
-                          </div>
-                          <p className="mt-0.5 truncate text-xs text-[#9B8B70]">
-                            {card.subtitle}
-                          </p>
-                        </div>
+              {layout === "constellation" ? (
+                <>
+                  <section className="dot-matrix-surface relative flex min-h-[300px] flex-1 flex-col overflow-hidden rounded-2xl">
+                    <div className="pointer-events-none absolute left-4 right-4 top-3 z-10 flex items-center justify-between font-mono-tech text-[10px] tracking-[0.18em] text-cos-muted">
+                      <span>CONSTELLATION</span>
+                      <span className="flex items-center gap-3">
+                        <span className="flex items-center gap-1.5">
+                          <span className="glyph-dot" data-hot="true" /> DUE SOON
+                        </span>
+                        <span>{pendingSoon} PENDING</span>
+                      </span>
+                    </div>
+                    <div className="min-h-0 flex-1">
+                      <Constellation
+                        data={dashboard}
+                        today={today}
+                        show={graphNodes}
+                        labels={graphLabels}
+                        motion={motionSetting}
+                        greetingName={greetingName}
+                        onOpen={openFromGraph}
+                      />
+                    </div>
+                    {!auth.connected && (
+                      <div className="pointer-events-auto absolute bottom-3 left-1/2 z-10 -translate-x-1/2">
+                        <button
+                          type="button"
+                          onClick={() => (auth.credentials_configured ? setAuthModalOpen(true) : setSetupOpen(true))}
+                          className="rounded-full border border-cos-accent/60 bg-cos-surface/90 px-3 py-1 font-mono-tech text-[10px] tracking-wider text-cos-accent hover:bg-cos-accent hover:text-cos-bg"
+                        >
+                          CONNECT GOOGLE TO FILL YOUR GRAPH
+                        </button>
                       </div>
-
-                      <div className="flex shrink-0 items-center gap-3">
-                        {card.id === "music" && isPlaying ? (
-                          <div className="hidden sm:flex items-end gap-[3px] h-5 px-2">
-                            {bars.slice(0, 6).map((b, i) => (
-                              <span
-                                key={i}
-                                className="w-[3px] rounded-full bg-[#E78A4E] transition-all duration-75"
-                                style={{ height: `${Math.max(4, Math.round(b * 20))}px` }}
-                              />
-                            ))}
-                          </div>
-                        ) : (
-                          <span
-                            className={`rounded-full border px-2.5 py-1 font-mono-tech text-[10px] tracking-wider ${
-                              card.urgent
-                                ? "border-[#E78A4E]/55 bg-[#E78A4E]/15 text-[#E78A4E]"
-                                : "border-[#D4BE98]/15 bg-[#141617]/65 text-[#9B8B70]"
-                            }`}
-                          >
-                            {card.badge}
-                          </span>
-                        )}
-                        <ArrowUpRight className="h-4 w-4 text-[#9B8B70] transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[#E78A4E]" />
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
+                    )}
+                  </section>
+                  <div className="grid grid-cols-2 gap-3">{navCards.map((c) => renderNavCard(c, true))}</div>
+                </>
+              ) : (
+                <div className="grid flex-1 min-h-0 grid-rows-4 gap-3.5">{navCards.map((c) => renderNavCard(c, false))}</div>
+              )}
             </div>
           </motion.main>
         ) : (
@@ -463,32 +584,32 @@ function CollegeOSShell() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -8 }}
             transition={{ duration: 0.18 }}
-            className="flex flex-1 min-h-0 flex-col gap-4"
+            className="relative z-10 flex flex-1 min-h-0 flex-col gap-4"
           >
             <header className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-4">
                 <button
                   type="button"
                   onClick={() => setView("overview")}
-                  className="flex items-center gap-2 rounded-full border border-[#D4BE98]/20 bg-[#1B1E20] px-3.5 py-2 font-mono-tech text-xs text-[#D4BE98] transition hover:border-[#E78A4E]"
+                  className="flex items-center gap-2 rounded-full border border-cos-fg/20 bg-cos-surface px-3.5 py-2 font-mono-tech text-xs text-cos-fg transition hover:border-cos-accent"
                 >
                   <ArrowLeft className="h-3.5 w-3.5" />
                   OVERVIEW
                 </button>
 
                 <div>
-                  <h1 className="font-dot text-2xl tracking-[0.14em] uppercase text-[#D4BE98] leading-none">
+                  <h1 className="font-dot text-2xl tracking-[0.14em] uppercase text-cos-fg leading-none">
                     {view}
                   </h1>
                   <div className="mt-1 flex flex-col gap-[2px]">
-                    <div className="h-[2px] w-28 bg-[#D4BE98]/80" />
-                    <div className="h-[2px] w-16 bg-[#E78A4E]" />
+                    <div className="h-[2px] w-28 bg-cos-fg/80" />
+                    <div className="h-[2px] w-16 bg-cos-accent" />
                   </div>
                 </div>
               </div>
 
               <div className="flex items-center gap-2.5">
-                <div className="hidden md:flex items-center gap-1 rounded-full border border-[#D4BE98]/15 bg-[#1B1E20]/90 p-1 font-mono-tech text-[11px]">
+                <div className="hidden md:flex items-center gap-1 rounded-full border border-cos-fg/15 bg-cos-surface/90 p-1 font-mono-tech text-[11px]">
                   {(["coursework", "hobbies", "reminders", "music"] as const).map((tab) => (
                     <button
                       key={tab}
@@ -496,8 +617,8 @@ function CollegeOSShell() {
                       onClick={() => setView(tab)}
                       className={`rounded-full px-3 py-1 uppercase transition ${
                         view === tab
-                          ? "bg-[#E78A4E] text-[#141617] font-semibold"
-                          : "text-[#9B8B70] hover:text-[#D4BE98]"
+                          ? "bg-cos-accent text-cos-bg font-semibold"
+                          : "text-cos-muted hover:text-cos-fg"
                       }`}
                     >
                       {tab}
@@ -505,24 +626,7 @@ function CollegeOSShell() {
                   ))}
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => setPaletteOpen(true)}
-                  className="flex items-center gap-1.5 rounded-full border border-[#D4BE98]/20 bg-[#1B1E20]/90 px-3 py-1.5 font-mono-tech text-[11px] text-[#9B8B70] transition hover:border-[#E78A4E]/60 hover:text-[#D4BE98]"
-                >
-                  <Command className="h-3 w-3" />
-                  <span>K</span>
-                </button>
-
-                <ConnectionRing
-                  auth={auth}
-                  isSyncing={isSyncing}
-                  isOpen={authModalOpen}
-                  onOpenChange={setAuthModalOpen}
-                  onConnect={handleConnectGoogle}
-                  onDisconnect={handleDisconnectGoogle}
-                  onRefresh={handleRefreshSync}
-                />
+                {headerControls}
               </div>
             </header>
 
@@ -538,7 +642,7 @@ function CollegeOSShell() {
                 }
                 isSyncing={isSyncing}
                 onSaveNote={handleSaveCourseNote}
-                onConnect={() => setAuthModalOpen(true)}
+                onConnect={() => (auth.credentials_configured ? setAuthModalOpen(true) : setSetupOpen(true))}
                 onRetrySync={handleRefreshSync}
               />
             )}
@@ -567,7 +671,7 @@ function CollegeOSShell() {
                 onDeleteReminder={handleDeleteReminder}
                 onConvertReminderToEvent={handleConvertReminderToEvent}
                 onCreateEventFromEmail={handleCreateEventFromEmail}
-                onConnect={() => setAuthModalOpen(true)}
+                onConnect={() => (auth.credentials_configured ? setAuthModalOpen(true) : setSetupOpen(true))}
                 onRetrySync={handleRefreshSync}
               />
             )}
@@ -582,7 +686,32 @@ function CollegeOSShell() {
         onClose={() => setPaletteOpen(false)}
         onNavigate={(nextView) => setView(nextView)}
         onOpenAuth={() => setAuthModalOpen(true)}
+        onOpenSettings={openSettings}
+        onOpenSetup={() => setSetupOpen(true)}
         data={dashboard}
+      />
+
+      <SettingsPanel
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        onOpenSetup={() => {
+          setSettingsOpen(false);
+          setSetupOpen(true);
+        }}
+        initialQuery={settingsQuery}
+      />
+
+      <SetupWizard
+        open={setupOpen}
+        onClose={() => {
+          setSetupOpen(false);
+          try {
+            window.localStorage.setItem("college-os.setup-dismissed", "1");
+          } catch {
+            // ignore
+          }
+        }}
+        onChanged={() => void loadDashboard(true)}
       />
     </div>
   );
@@ -590,8 +719,10 @@ function CollegeOSShell() {
 
 export function CollegeOSApp() {
   return (
-    <MusicProvider>
-      <CollegeOSShell />
-    </MusicProvider>
+    <SettingsProvider>
+      <MusicProvider>
+        <CollegeOSShell />
+      </MusicProvider>
+    </SettingsProvider>
   );
 }

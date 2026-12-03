@@ -107,7 +107,7 @@ interface MusicContextValue {
   // Library / SQLite sync
   library: MusicLibraryResponse | null;
   likedIds: Set<string>;
-  refreshLibrary: (forceRefresh?: boolean) => Promise<void>;
+  refreshLibrary: (forceRefresh?: boolean, cachedOnly?: boolean) => Promise<void>;
   toggleLike: (track: MusicTrack) => Promise<void>;
 }
 
@@ -156,9 +156,9 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
   const nowPlayingArtist = currentTrack?.artist || "Nothing Audio Lab";
   const nowPlayingThumb = currentTrack?.thumbnail || "";
 
-  const refreshLibrary = useCallback(async (forceRefresh = false) => {
+  const refreshLibrary = useCallback(async (forceRefresh = false, cachedOnly = false) => {
     try {
-      const lib = await api.getMusicLibrary(forceRefresh);
+      const lib = await api.getMusicLibrary(forceRefresh, cachedOnly);
       setLibrary(lib);
     } catch {
       // backend might be temporarily unreachable
@@ -186,8 +186,8 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
     if (window.YT?.Player) {
       if (ytContainerRef.current && !ytPlayerRef.current) {
         ytPlayerRef.current = new window.YT.Player(ytContainerRef.current, {
-          height: "180",
-          width: "320",
+          height: "100%",
+          width: "100%",
           playerVars: { autoplay: 0, controls: 0, playsinline: 1, rel: 0 },
           events: {
             onReady: (e) => {
@@ -223,8 +223,8 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
     window.onYouTubeIframeAPIReady = () => {
       if (!ytContainerRef.current || ytPlayerRef.current || !window.YT) return;
       ytPlayerRef.current = new window.YT.Player(ytContainerRef.current, {
-        height: "180",
-        width: "320",
+        height: "100%",
+        width: "100%",
         playerVars: { autoplay: 0, controls: 0, playsinline: 1, rel: 0 },
         events: {
           onReady: (e) => {
@@ -306,7 +306,8 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
         setIsPlaying(true);
         void api
           .logMusicHistory(track, 30)
-          .then(() => refreshLibrary())
+          // Local history only: never re-download the YouTube account library per track.
+          .then(() => refreshLibrary(false, true))
           .catch(() => {});
       } else if (track.synth_preset) {
         try {
@@ -585,9 +586,23 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
       }}
     >
       {children}
-      {/* Persistent offscreen YouTube IFrame Audio Engine */}
-      <div className="fixed bottom-0 right-0 h-px w-px overflow-hidden opacity-0 pointer-events-none">
-        <div ref={ytContainerRef} />
+      {/*
+        Visible YouTube mini player. YouTube's API terms require the embedded player to stay
+        visible (at least 200x200), so playback happens here instead of in a hidden 1x1 frame.
+        It only appears while a YouTube track is loaded; "Video" mode makes it larger.
+      */}
+      <div
+        className={`fixed bottom-4 right-4 z-40 overflow-hidden rounded-2xl border border-cos-fg/20 bg-black shadow-2xl transition-all duration-300 ${
+          hasActiveSession && !isSynthMode
+            ? videoMode
+              ? "h-[270px] w-[480px] opacity-100"
+              : "h-[200px] w-[220px] opacity-100"
+            : "pointer-events-none h-[200px] w-[220px] translate-y-[calc(100%+2rem)] opacity-0"
+        }`}
+        data-testid="yt-mini-player"
+        aria-hidden={!(hasActiveSession && !isSynthMode)}
+      >
+        <div ref={ytContainerRef} className="h-full w-full" />
       </div>
     </MusicContext.Provider>
   );

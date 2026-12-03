@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Backend tests
+        run: |
+          python -m venv backend/venv
+          ./backend/venv/bin/pip install -r backend/requirements.txt -r backend/requirements-dev.txt
+          cd backend && ./venv/bin/python -m pytest -q tests
+
+      - name: Frontend lint, types and static export
+        run: |
+          cd frontend
+          npm ci
+          npx tsc --noEmit
+          npm run lint
+          DESKTOP_EXPORT=1 npm run build
+
+      - name: Desktop unit tests
+        run: |
+          cd desktop
+          npm ci
+          npm test
+
+      - name: End-to-end (browser + Electron)
+        run: |
+          cd e2e
+          npm install
+          npx playwright install --with-deps chromium
+          npx playwright test
+          # Ubuntu 24.04 blocks the user namespaces Chromium's sandbox needs; allow them for the Electron run.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          xvfb-run -a npx playwright test -c playwright.electron.config.ts
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-screens
+          path: |
+            e2e/screens
+            e2e/test-results
