@@ -28,7 +28,7 @@ test("constellation: the cursor works as a lens and relaxes when it leaves", asy
   expect(errors).toEqual([]);
 });
 
-test("nav cards loop endlessly, scroll by wheel/touchpad/drag both ways, and exist once for assistive tech", async ({ page }) => {
+test("nav cards loop endlessly, scroll by wheel/touchpad both ways, open on a plain click, and exist once for assistive tech", async ({ page }) => {
   const errors = watchErrors(page);
   await openApp(page);
   for (const id of ["coursework", "hobbies", "reminders", "music"]) {
@@ -80,19 +80,17 @@ test("nav cards loop endlessly, scroll by wheel/touchpad/drag both ways, and exi
   expect(d).toBeGreaterThan(0);
   expect(d).toBeLessThan(cycle * 2 + 2);
 
-  // Dragging scrolls too, and doesn't open a card.
-  await page.waitForTimeout(500); // let the last native smooth scroll settle
-  const before = await off();
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(box.x + box.width / 2 - 150, box.y + box.height / 2, { steps: 8 });
-  await page.mouse.up();
-  expect(Math.abs(norm((await off()) - before) - 150)).toBeLessThan(3);
-  await expect(page.getByTestId("greeting")).toBeVisible(); // still on the overview
-
   // The two extra copies are hidden from keyboard and screen readers.
   await expect(rail.locator(":scope > div").nth(1)).toHaveAttribute("aria-hidden", "true");
   await expect(rail.locator(":scope > div").nth(2)).toHaveAttribute("aria-hidden", "true");
+
+  // No grab-to-move: a plain mouse click on whichever card is under the pointer (usually one of
+  // the copies) opens that section.
+  await expect(rail).not.toHaveClass(/cursor-grab/);
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(rail).toHaveAttribute("data-paused", "true");
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(page.getByTestId("greeting")).toHaveCount(0);
   await page.screenshot({ path: "screens/nav-rail.png" });
   expect(errors).toEqual([]);
 });

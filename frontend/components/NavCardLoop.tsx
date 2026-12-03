@@ -5,8 +5,9 @@ import React, { useEffect, useRef, useState } from "react";
 /**
  * The four section cards as an endless loop that works exactly like the LIVE ticker on the left
  * (TickerCarousel), as its own separate loop: a native horizontal scroller holding three copies of
- * the cards, auto-rotating at 42px/s, paused while hovered, and scrollable by hand with a touchpad,
- * mouse wheel or drag. The scroll position wraps by one copy's width, so it never reaches an end.
+ * the cards, auto-rotating at 42px/s, paused while hovered, and scrollable by hand with a touchpad
+ * or mouse wheel. There is no grab-to-move, so a click always opens the card under the pointer.
+ * The scroll position wraps by one copy's width, so it never reaches an end.
  */
 export function NavCardLoop({
   renderCards,
@@ -21,7 +22,6 @@ export function NavCardLoop({
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const floatScrollRef = useRef<number>(0);
   const [isPaused, setIsPaused] = useState(false);
-  const dragState = useRef({ active: false, startX: 0, scrollLeft: 0, moved: 0 });
 
   useEffect(() => {
     let rafId = 0;
@@ -30,7 +30,7 @@ export function NavCardLoop({
       const dt = Math.min(50, ts - lastTs);
       lastTs = ts;
       const el = scrollerRef.current;
-      if (el && !isPaused && !dragState.current.active) {
+      if (el && !isPaused) {
         const cycleWidth = el.scrollWidth / 3;
         if (cycleWidth > 10) {
           if (floatScrollRef.current === 0) floatScrollRef.current = cycleWidth;
@@ -71,56 +71,24 @@ export function NavCardLoop({
     if (el.scrollLeft >= cycleWidth * 2 || el.scrollLeft <= 2) wrapManualScroll(el);
   };
 
-  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    const el = scrollerRef.current;
-    if (!el) return;
-    dragState.current = { active: true, startX: e.clientX, scrollLeft: el.scrollLeft, moved: 0 };
-  };
-  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    const el = scrollerRef.current;
-    if (!el || !dragState.current.active) return;
-    const dx = e.clientX - dragState.current.startX;
-    dragState.current.moved = Math.max(dragState.current.moved, Math.abs(dx));
-    el.scrollLeft = dragState.current.scrollLeft - dx;
-    wrapManualScroll(el);
-  };
-  const handlePointerUp = () => {
-    dragState.current.active = false;
-  };
-  // A drag is not a click: swallow the click that ends a drag so it doesn't open a section.
-  const handleClickCapture = (e: React.MouseEvent) => {
-    if (dragState.current.moved >= 6) {
-      e.stopPropagation();
-      e.preventDefault();
-    }
-    dragState.current.moved = 0;
-  };
-
   return (
     <div
       ref={scrollerRef}
       data-testid={testId}
       data-paused={isPaused ? "true" : "false"}
       onMouseEnter={() => setIsPaused(true)}
-      onMouseLeave={() => {
-        setIsPaused(false);
-        dragState.current.active = false;
-      }}
+      onMouseLeave={() => setIsPaused(false)}
       onWheel={handleWheel}
       onScroll={handleScroll}
-      onPointerDown={handlePointerDown}
-      onPointerMove={handlePointerMove}
-      onPointerUp={handlePointerUp}
-      onPointerCancel={handlePointerUp}
-      onClickCapture={handleClickCapture}
-      className="cos-loop flex items-stretch overflow-x-auto no-scrollbar cursor-grab active:cursor-grabbing select-none py-1"
+      className="cos-loop flex items-stretch overflow-x-auto no-scrollbar py-1"
     >
       {[0, 1, 2].map((copyIdx) => (
         <div
           key={copyIdx}
           className="flex shrink-0"
+          // The copies stay clickable (most of the time a copy is what's on screen) but are hidden
+          // from screen readers, and their cards are left out of the Tab order.
           aria-hidden={copyIdx === 0 ? undefined : true}
-          inert={copyIdx === 0 ? undefined : true}
         >
           {renderCards(copyIdx !== 0)}
         </div>
