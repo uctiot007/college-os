@@ -31,7 +31,7 @@ import { Constellation } from "./Constellation";
 import { SettingsPanel } from "./SettingsPanel";
 import { SetupWizard } from "./SetupWizard";
 import { FocusButton, FocusProvider } from "./FocusSession";
-import { InfiniteRail } from "./InfiniteRail";
+import { NavCardLoop } from "./NavCardLoop";
 import { TiltCard } from "./TiltCard";
 import { CommandPalette } from "./CommandPalette";
 import { ConnectionRing } from "./ConnectionRing";
@@ -605,14 +605,11 @@ function CollegeOSShell() {
                       </div>
                     )}
                   </section>
-                  {/* The four sections loop endlessly; scroll them by hand with a touchpad, wheel or drag. */}
-                  <InfiniteRail
+                  {/* The four sections loop endlessly, like the LIVE ticker: scroll them by hand with a touchpad, wheel or drag. */}
+                  <NavCardLoop
                     testId="nav-rail"
-                    motion={motionSetting}
-                    clone={navCards.map((c) => renderNavCard(c, true, true))}
-                  >
-                    {navCards.map((c) => renderNavCard(c, true))}
-                  </InfiniteRail>
+                    renderCards={(clone) => navCards.map((c) => renderNavCard(c, true, clone))}
+                  />
                 </>
               ) : (
                 <div className="grid flex-1 min-h-0 grid-rows-4 gap-3.5">{navCards.map((c) => renderNavCard(c, false))}</div>

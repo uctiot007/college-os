@@ -102,19 +102,9 @@ body {
 
 /* Endless card rail (InfiniteRail): two copies of the cards; JS moves the track and wraps the
    offset at one copy's width, so it loops forever in both directions. */
-.cos-marquee {
-  position: relative;
-  overflow: hidden;
-  padding: 4px 0;
-  cursor: grab;
+.cos-loop {
   -webkit-mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent);
   mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent);
-}
-.cos-marquee:active { cursor: grabbing; }
-.cos-marquee-track {
-  display: flex;
-  width: max-content;
-  will-change: transform;
 }
 
 /* Meditation breathing guide: 4 s in, 4 s out. */
