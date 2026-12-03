@@ -186,6 +186,17 @@ function isTrustedSender(event) {
   return backendPort !== null && (url === appOrigin() || url.startsWith(appOrigin() + "/"));
 }
 
+// Links handed to the user's browser. With COLLEGE_OS_EXTERNAL_DRYRUN=1 (tests) they are only
+// recorded, so a test run never launches a real browser that outlives the app.
+const externalOpened = [];
+function openInBrowser(url) {
+  if (process.env.COLLEGE_OS_EXTERNAL_DRYRUN === "1") {
+    externalOpened.push(url);
+    return;
+  }
+  shell.openExternal(url);
+}
+
 /** A normalised https URL without embedded credentials, or null. */
 function safeHttpsUrl(url) {
   if (typeof url !== "string" || url.length > 4096) return null;
@@ -222,7 +233,7 @@ function registerIpc() {
   ipcMain.handle("cos:open-external", (event, url) => {
     if (!isTrustedSender(event)) throw new Error("untrusted sender");
     const safe = safeHttpsUrl(url);
-    if (safe) shell.openExternal(safe);
+    if (safe) openInBrowser(safe);
   });
 }
 
@@ -267,7 +278,7 @@ function createWindow(port) {
   // Popups: only https links, and they open in the system browser.
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     const safe = safeHttpsUrl(url);
-    if (safe) shell.openExternal(safe);
+    if (safe) openInBrowser(safe);
     return { action: "deny" };
   });
 
@@ -276,7 +287,7 @@ function createWindow(port) {
     if (!url.startsWith(appOrigin() + "/") && url !== appOrigin()) {
       event.preventDefault();
       const safe = safeHttpsUrl(url);
-      if (safe) shell.openExternal(safe);
+      if (safe) openInBrowser(safe);
     }
   });
   mainWindow.webContents.on("will-attach-webview", (event) => event.preventDefault());
@@ -348,11 +359,16 @@ app.on("web-contents-created", (_event, contents) => {
   // Defence in depth for any frame or webview: no new windows, no navigation off-app.
   contents.setWindowOpenHandler(({ url }) => {
     const safe = safeHttpsUrl(url);
-    if (safe) shell.openExternal(safe);
+    if (safe) openInBrowser(safe);
     return { action: "deny" };
   });
   contents.on("will-attach-webview", (event) => event.preventDefault());
 });
+
+if (process.env.COLLEGE_OS_EXTERNAL_DRYRUN === "1") {
+  // Read by the end-to-end test through app.evaluate.
+  global.__collegeOsExternalOpened = externalOpened;
+}
 
 app.on("before-quit", () => {
   app.isQuitting = true;

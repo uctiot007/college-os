@@ -13,7 +13,7 @@ test("desktop app boots securely, talks to its backend and runs Shield", async (
   const step = (name: string) => console.log(`[${((Date.now() - t0) / 1000).toFixed(1)}s] ${name}`);
   const app = await electron.launch({
     args,
-    env: { ...process.env, COLLEGE_OS_DEMO_DATA: "1", COLLEGE_OS_CLASSROOM_DRYRUN: "1" },
+    env: { ...process.env, COLLEGE_OS_DEMO_DATA: "1", COLLEGE_OS_CLASSROOM_DRYRUN: "1", COLLEGE_OS_EXTERNAL_DRYRUN: "1" },
     executablePath: require(path.join(desktopDir, "node_modules", "electron")),
   });
 
@@ -53,6 +53,9 @@ test("desktop app boots securely, talks to its backend and runs Shield", async (
   await win.waitForTimeout(800);
   expect(win.url()).toBe(before);
   expect(await win.evaluate(() => window.open("https://example.com/") === null)).toBe(true);
+  // Both were handed to the user's browser instead (recorded only, in tests).
+  const handedOff = await app.evaluate(() => (global as unknown as { __collegeOsExternalOpened: string[] }).__collegeOsExternalOpened);
+  expect(handedOff).toEqual(["https://example.com/", "https://example.com/"]);
 
   step("navigation checked");
   // Permissions such as camera/geolocation are denied.
