@@ -109,6 +109,8 @@ class HobbyOut(BaseModel):
     notes: Optional[str] = None
     tasks: List[HobbyTask] = Field(default_factory=list)
     created_at: datetime
+    done_this_week: int = 0
+    recent_days: List[str] = Field(default_factory=list)
 
 
 class CourseNoteUpsert(BaseModel):
@@ -139,3 +141,14 @@ class GenericMessage(BaseModel):
     status: str
     message: str
     extra: Optional[dict[str, Any]] = None
+
+
+class OAuthClientPayload(BaseModel):
+    """The JSON file Google Cloud gives you for a 'Desktop app' OAuth client, as text."""
+
+    client_json: str = Field(..., min_length=2, max_length=20000)
+
+
+class BackendSettings(BaseModel):
+    gmail_query: str = Field("", max_length=500)
+    college_domain: str = Field("", max_length=120)

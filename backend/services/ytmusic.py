@@ -1,5 +1,6 @@
 import re
 import time
+from collections import OrderedDict
 from typing import Any, Dict, List, Optional, Tuple
 import requests
 
@@ -25,20 +26,26 @@ FILTER_PARAMS = {
     "playlists": "EgWKAQIoAWoKEAoQAxAEEAkQBQ%3D%3D",
 }
 
-_cache: Dict[str, Tuple[float, Any]] = {}
+_cache: "OrderedDict[str, Tuple[float, Any]]" = OrderedDict()
 CACHE_TTL = 180
+CACHE_MAX_ENTRIES = 256  # bounded: one entry per search would otherwise grow forever
 
 
 def _cached_get(key: str) -> Optional[Any]:
     if key in _cache:
         ts, val = _cache[key]
         if time.time() - ts < CACHE_TTL:
+            _cache.move_to_end(key)
             return val
+        del _cache[key]
     return None
 
 
 def _cached_set(key: str, val: Any) -> Any:
     _cache[key] = (time.time(), val)
+    _cache.move_to_end(key)
+    while len(_cache) > CACHE_MAX_ENTRIES:
+        _cache.popitem(last=False)
     return val
 
 

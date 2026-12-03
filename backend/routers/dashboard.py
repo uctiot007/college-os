@@ -18,7 +18,11 @@ router = APIRouter(prefix="/api", tags=["dashboard"])
 
 
 @router.get("/dashboard")
-def get_dashboard(refresh: bool = Query(False), db: Session = Depends(get_db)):
+def get_dashboard(
+    refresh: bool = Query(False),
+    local_only: bool = Query(False, description="Reuse cached Google data even if stale; for quick reloads after local edits"),
+    db: Session = Depends(get_db),
+):
     today_str = date.today().isoformat()
     auth = get_auth_status()
 
@@ -28,12 +32,13 @@ def get_dashboard(refresh: bool = Query(False), db: Session = Depends(get_db)):
         .order_by(Reminder.completed.asc(), Reminder.date.asc(), Reminder.time.asc())
         .all()
     )
-    hobbies = db.query(Hobby).order_by(Hobby.status.asc(), Hobby.streak.desc()).all()
+    hobbies = db.query(Hobby).order_by(Hobby.status.asc(), Hobby.id.asc()).all()
     course_notes = db.query(CourseNote).all()
 
-    courses_res = get_courses(force_refresh=refresh)
-    assignments_res = get_assignments(force_refresh=refresh)
-    emails_res = get_college_emails(force_refresh=refresh)
+    stale_ok = local_only and not refresh
+    courses_res = get_courses(force_refresh=refresh, allow_stale=stale_ok)
+    assignments_res = get_assignments(force_refresh=refresh, allow_stale=stale_ok)
+    emails_res = get_college_emails(force_refresh=refresh, allow_stale=stale_ok)
 
     today_reminders = [
         ReminderOut.model_validate(r).model_dump()
@@ -52,7 +57,7 @@ def get_dashboard(refresh: bool = Query(False), db: Session = Depends(get_db)):
         "events": [EventOut.model_validate(e).model_dump() for e in events],
         "reminders": [ReminderOut.model_validate(r).model_dump() for r in reminders],
         "today_reminders": today_reminders,
-        "hobbies": [_serialize_hobby(h).model_dump() for h in hobbies],
+        "hobbies": [_serialize_hobby(h, db).model_dump() for h in hobbies],
         "courses": courses,
         "course_notes": [CourseNoteOut.model_validate(n).model_dump() for n in course_notes],
         "assignments": assignments,

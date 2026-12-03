@@ -8,8 +8,28 @@ from googleapiclient.errors import HttpError
 
 from services.google_auth import get_credentials
 
-CACHE_TTL_SECONDS = 120
+CACHE_TTL_SECONDS = 300
 _cache: Dict[str, Tuple[float, Any]] = {}
+MAX_COURSES = 200
+MAX_COURSEWORK_PER_COURSE = 300
+
+DEFAULT_GMAIL_QUERY = "subject:(assignment OR exam OR lecture OR deadline OR quiz OR notice)"
+_gmail_prefs: Dict[str, str] = {"query": DEFAULT_GMAIL_QUERY, "domain": ""}
+
+
+def set_gmail_preferences(query: Optional[str], domain: Optional[str]) -> None:
+    """Personal mail filter: a Gmail search query, optionally limited to one sender domain."""
+    _gmail_prefs["query"] = (query or "").strip() or DEFAULT_GMAIL_QUERY
+    _gmail_prefs["domain"] = (domain or "").strip().lstrip("@")
+    _cache.pop("emails", None)
+
+
+def build_gmail_query() -> str:
+    query = _gmail_prefs["query"]
+    domain = _gmail_prefs["domain"]
+    if domain and re.fullmatch(r"[A-Za-z0-9.-]+\.[A-Za-z]{2,}", domain):
+        query = f"({query}) from:{domain}"
+    return query
 
 
 def _format_google_api_error(exc: HttpError, label: str) -> Tuple[str, Optional[str]]:
@@ -32,11 +52,11 @@ def clear_google_cache() -> None:
     _cache.clear()
 
 
-def _get_cached(key: str, force_refresh: bool = False) -> Optional[Any]:
+def _get_cached(key: str, force_refresh: bool = False, allow_stale: bool = False) -> Optional[Any]:
     if force_refresh or key not in _cache:
         return None
     ts, data = _cache[key]
-    if time.time() - ts > CACHE_TTL_SECONDS:
+    if not allow_stale and time.time() - ts > CACHE_TTL_SECONDS:
         return None
     return data
 
@@ -48,8 +68,9 @@ def _set_cached(key: str, data: Any) -> Any:
 
 def _parse_classroom_due(due_date: Optional[dict], due_time: Optional[dict]) -> Tuple[Optional[str], Optional[str], Optional[str]]:
     """
-    Convert Classroom API dueDate (UTC date) + dueTime (UTC time) into:
-      (due_iso_utc, local_date_yyyy_mm_dd, local_time_hh_mm)
+    Convert Classroom dueDate + dueTime (both UTC) into (due_iso_utc, local_date, local_time).
+    When Classroom gives no time, the work is due by the end of that calendar day locally,
+    so we keep the date as-is and report no time (instead of shifting it to 23:59 UTC).
     """
     if not due_date or not all(k in due_date for k in ("year", "month", "day")):
         return None, None, None
@@ -57,27 +78,46 @@ def _parse_classroom_due(due_date: Optional[dict], due_time: Optional[dict]) -> 
     year = int(due_date["year"])
     month = int(due_date["month"])
     day = int(due_date["day"])
-    hours = int((due_time or {}).get("hours", 23))
-    minutes = int((due_time or {}).get("minutes", 59))
 
+    if not due_time or not any(k in due_time for k in ("hours", "minutes")):
+        local_end = datetime(year, month, day, 23, 59).astimezone()
+        return local_end.astimezone(timezone.utc).isoformat(), f"{year:04d}-{month:02d}-{day:02d}", None
+
+    hours = int(due_time.get("hours", 0))
+    minutes = int(due_time.get("minutes", 0))
     dt_utc = datetime(year, month, day, hours, minutes, tzinfo=timezone.utc)
     dt_local = dt_utc.astimezone()
     return dt_utc.isoformat(), dt_local.strftime("%Y-%m-%d"), dt_local.strftime("%H:%M")
 
 
-def get_courses(force_refresh: bool = False) -> Dict[str, Any]:
+def _paginate(request_fn, items_key: str, limit: int) -> List[Dict[str, Any]]:
+    """Follow nextPageToken until exhausted or `limit` items are collected."""
+    items: List[Dict[str, Any]] = []
+    token: Optional[str] = None
+    while True:
+        resp = request_fn(token).execute()
+        items.extend(resp.get(items_key, []))
+        token = resp.get("nextPageToken")
+        if not token or len(items) >= limit:
+            return items[:limit]
+
+
+def get_courses(force_refresh: bool = False, allow_stale: bool = False) -> Dict[str, Any]:
     creds = get_credentials()
     if not creds:
         return {"connected": False, "courses": [], "error": None}
 
-    cached = _get_cached("courses", force_refresh)
+    cached = _get_cached("courses", force_refresh, allow_stale)
     if cached is not None:
         return {"connected": True, "courses": cached, "error": None}
 
     try:
         service = build("classroom", "v1", credentials=creds, cache_discovery=False)
-        resp = service.courses().list(courseStates=["ACTIVE"], pageSize=50).execute()
-        raw_courses = resp.get("courses", [])
+        raw_courses = _paginate(
+            lambda tok: service.courses().list(courseStates=["ACTIVE"], pageSize=100, pageToken=tok),
+            "courses",
+            MAX_COURSES,
+        )
         courses = [
             {
                 "id": c.get("id"),
@@ -99,7 +139,7 @@ def get_courses(force_refresh: bool = False) -> Dict[str, Any]:
         return {"connected": True, "courses": [], "error": str(exc), "enable_url": None}
 
 
-def get_assignments(force_refresh: bool = False) -> Dict[str, Any]:
+def get_assignments(force_refresh: bool = False, allow_stale: bool = False) -> Dict[str, Any]:
     creds = get_credentials()
     if not creds:
         return {
@@ -109,11 +149,11 @@ def get_assignments(force_refresh: bool = False) -> Dict[str, Any]:
             "error": None,
         }
 
-    cached = _get_cached("assignments", force_refresh)
+    cached = _get_cached("assignments", force_refresh, allow_stale)
     if cached is not None:
         return cached
 
-    courses_res = get_courses(force_refresh=force_refresh)
+    courses_res = get_courses(force_refresh=force_refresh, allow_stale=allow_stale)
     if courses_res.get("error"):
         return {
             "connected": True,
@@ -134,26 +174,27 @@ def get_assignments(force_refresh: bool = False) -> Dict[str, Any]:
             cid = course["id"]
             cname = course["name"]
 
-            cw_resp = (
-                service.courses()
+            cw_items = _paginate(
+                lambda tok: service.courses()
                 .courseWork()
-                .list(courseId=cid, orderBy="dueDate asc", pageSize=50)
-                .execute()
+                .list(courseId=cid, orderBy="dueDate asc", pageSize=100, pageToken=tok),
+                "courseWork",
+                MAX_COURSEWORK_PER_COURSE,
             )
-            cw_items = cw_resp.get("courseWork", [])
             if not cw_items:
                 continue
 
             sub_by_cw: Dict[str, Dict[str, Any]] = {}
             try:
-                sub_resp = (
-                    service.courses()
+                submissions = _paginate(
+                    lambda tok: service.courses()
                     .courseWork()
                     .studentSubmissions()
-                    .list(courseId=cid, courseWorkId="-", pageSize=100)
-                    .execute()
+                    .list(courseId=cid, courseWorkId="-", pageSize=100, pageToken=tok),
+                    "studentSubmissions",
+                    MAX_COURSEWORK_PER_COURSE * 2,
                 )
-                for sub in sub_resp.get("studentSubmissions", []):
+                for sub in submissions:
                     cw_id = sub.get("courseWorkId")
                     if cw_id:
                         sub_by_cw[cw_id] = sub
@@ -237,18 +278,18 @@ def get_assignments(force_refresh: bool = False) -> Dict[str, Any]:
         }
 
 
-def get_college_emails(force_refresh: bool = False) -> Dict[str, Any]:
+def get_college_emails(force_refresh: bool = False, allow_stale: bool = False) -> Dict[str, Any]:
     creds = get_credentials()
     if not creds:
         return {"connected": False, "emails": [], "error": None}
 
-    cached = _get_cached("emails", force_refresh)
+    cached = _get_cached("emails", force_refresh, allow_stale)
     if cached is not None:
         return {"connected": True, "emails": cached, "error": None}
 
     try:
         service = build("gmail", "v1", credentials=creds, cache_discovery=False)
-        query = "subject:(assignment OR exam OR lecture OR deadline OR quiz OR notice)"
+        query = build_gmail_query()
         resp = (
             service.users()
             .messages()

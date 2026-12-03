@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 from typing import Optional
-from sqlalchemy import Boolean, DateTime, Integer, String, Text
+from sqlalchemy import Boolean, DateTime, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 from database import Base
 
@@ -54,6 +54,18 @@ class Hobby(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class HobbyCheckin(Base):
+    """One row per hobby per day it was done. Streaks are derived from this log."""
+
+    __tablename__ = "hobby_checkins"
+    __table_args__ = (UniqueConstraint("hobby_id", "date", name="uq_hobby_checkin_day"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    hobby_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
+    date: Mapped[str] = mapped_column(String(10), nullable=False)  # YYYY-MM-DD local
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class CourseNote(Base):
     __tablename__ = "course_notes"
 
@@ -69,6 +81,15 @@ class AppMeta(Base):
 
     key: Mapped[str] = mapped_column(String(80), primary_key=True)
     value: Mapped[str] = mapped_column(String(255), nullable=False)
+
+
+class UserSetting(Base):
+    """Backend-side personal settings (things the server needs, e.g. the Gmail filter)."""
+
+    __tablename__ = "user_settings"
+
+    key: Mapped[str] = mapped_column(String(80), primary_key=True)
+    value: Mapped[str] = mapped_column(Text, nullable=False, default="")
 
 
 class MusicPlaylist(Base):

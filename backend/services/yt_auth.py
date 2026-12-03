@@ -1,3 +1,4 @@
+import json
 import os
 import re
 import threading
@@ -12,14 +13,15 @@ from google_auth_oauthlib.flow import InstalledAppFlow
 from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
 
-from services.google_auth import (
-    CREDENTIALS_PATH,
-    DATA_DIR,
+from database import DATA_DIR
+from services import secure_store
+from services.oauth_client import (
     credentials_configured,
+    get_client_config,
     get_project_id,
 )
 
-YT_TOKEN_PATH = DATA_DIR / "yt_token.json"
+YT_TOKEN_PATH = DATA_DIR / "yt_token.json"  # encrypted in place on first read
 YT_SCOPES = ["https://www.googleapis.com/auth/youtube.readonly"]
 
 _yt_lock = threading.Lock()
@@ -29,7 +31,9 @@ _yt_enable_url: Optional[str] = None
 _yt_channel_name: Optional[str] = None
 
 _yt_lib_cache: Optional[Tuple[float, Dict[str, Any]]] = None
-_YT_CACHE_TTL = 90
+_YT_CACHE_TTL = 15 * 60  # account library changes rarely; protect the daily API quota
+_yt_creds_lock = threading.Lock()
+_yt_cached_creds: Optional[Credentials] = None
 
 
 def clear_yt_cache() -> None:
@@ -66,27 +70,32 @@ def _extract_http_error(exc: Exception) -> str:
 
 
 def get_yt_credentials() -> Optional[Credentials]:
-    if not YT_TOKEN_PATH.exists():
-        return None
-    try:
-        creds = Credentials.from_authorized_user_file(str(YT_TOKEN_PATH))
-    except Exception:
-        return None
+    global _yt_cached_creds
+    with _yt_creds_lock:
+        creds = _yt_cached_creds
+        if creds is None:
+            info = secure_store.read_json(YT_TOKEN_PATH)
+            if not info:
+                return None
+            try:
+                creds = Credentials.from_authorized_user_info(info)
+            except Exception:
+                return None
+            if not set(YT_SCOPES).issubset(set(creds.scopes or [])):
+                return None
+            _yt_cached_creds = creds
 
-    if not creds or not (set(YT_SCOPES).issubset(set(creds.scopes or []))):
-        return None
-
-    if creds.valid:
-        return creds
-
-    if creds.expired and creds.refresh_token:
-        try:
-            creds.refresh(Request())
-            YT_TOKEN_PATH.write_text(creds.to_json(), encoding="utf-8")
+        if creds.valid:
             return creds
-        except Exception:
-            return None
-    return None
+        if creds.expired and creds.refresh_token:
+            try:
+                creds.refresh(Request())
+                secure_store.write_json(YT_TOKEN_PATH, json.loads(creds.to_json()))
+                return creds
+            except Exception:
+                _yt_cached_creds = None
+                return None
+        return None
 
 
 def get_yt_channel_title(creds: Optional[Credentials]) -> Optional[str]:
@@ -125,11 +134,12 @@ def get_yt_auth_status() -> Dict[str, Any]:
     }
 
 
-def _yt_flow_worker() -> None:
-    global _yt_in_progress, _yt_last_error, _yt_enable_url, _yt_channel_name
+def _yt_flow_worker(client_config: dict) -> None:
+    global _yt_in_progress, _yt_last_error, _yt_enable_url, _yt_channel_name, _yt_cached_creds
     try:
-        flow = InstalledAppFlow.from_client_secrets_file(str(CREDENTIALS_PATH), YT_SCOPES)
+        flow = InstalledAppFlow.from_client_config(client_config, YT_SCOPES)
         creds = flow.run_local_server(
+            host="127.0.0.1",
             port=0,
             open_browser=True,
             timeout_seconds=180,
@@ -139,7 +149,9 @@ def _yt_flow_worker() -> None:
                 "YouTube Music connected to college-os! You may close this tab and return to the app."
             ),
         )
-        YT_TOKEN_PATH.write_text(creds.to_json(), encoding="utf-8")
+        secure_store.write_json(YT_TOKEN_PATH, json.loads(creds.to_json()))
+        with _yt_creds_lock:
+            _yt_cached_creds = creds
         clear_yt_cache()
         _yt_channel_name = None
         _yt_last_error = None
@@ -154,8 +166,9 @@ def _yt_flow_worker() -> None:
 
 def start_yt_oauth_login() -> Dict[str, Any]:
     global _yt_in_progress, _yt_last_error, _yt_enable_url
-    if not credentials_configured():
-        _yt_last_error = f"Missing OAuth credentials at {CREDENTIALS_PATH}"
+    client_config = get_client_config()
+    if not client_config:
+        _yt_last_error = "No Google OAuth client yet. Open Setup and add your client file."
         return {"status": "error", "connected": False, "message": _yt_last_error}
 
     existing = get_yt_credentials()
@@ -173,7 +186,7 @@ def start_yt_oauth_login() -> Dict[str, Any]:
         _yt_last_error = None
         _yt_enable_url = None
 
-    threading.Thread(target=_yt_flow_worker, daemon=True).start()
+    threading.Thread(target=_yt_flow_worker, args=(client_config,), daemon=True).start()
     return {
         "status": "pending",
         "connected": False,
@@ -182,13 +195,14 @@ def start_yt_oauth_login() -> Dict[str, Any]:
 
 
 def logout_yt() -> Dict[str, Any]:
-    global _yt_channel_name, _yt_last_error, _yt_enable_url
+    global _yt_channel_name, _yt_last_error, _yt_enable_url, _yt_cached_creds
+    with _yt_creds_lock:
+        _yt_cached_creds = None
     _yt_channel_name = None
     _yt_last_error = None
     _yt_enable_url = None
     clear_yt_cache()
-    if YT_TOKEN_PATH.exists():
-        YT_TOKEN_PATH.unlink()
+    secure_store.delete(YT_TOKEN_PATH)
     return {"status": "logged_out", "connected": False}
 
 
@@ -246,7 +260,7 @@ def _fetch_all_user_playlists(yt) -> List[Dict[str, Any]]:
     return playlists
 
 
-def fetch_yt_account_library(force_refresh: bool = False) -> Dict[str, Any]:
+def fetch_yt_account_library(force_refresh: bool = False, cached_only: bool = False) -> Dict[str, Any]:
     """
     Fetch ONLY YouTube Music items for the connected Google account:
       - Liked Music via playlistId='LM' (never YouTube Shorts / non-music likes)
@@ -259,8 +273,11 @@ def fetch_yt_account_library(force_refresh: bool = False) -> Dict[str, Any]:
 
     if not force_refresh and _yt_lib_cache is not None:
         ts, cached_val = _yt_lib_cache
-        if time.time() - ts < _YT_CACHE_TTL:
+        if cached_only or time.time() - ts < _YT_CACHE_TTL:
             return cached_val
+    if cached_only and not force_refresh:
+        # Never spend API quota on background refreshes (e.g. after each played track).
+        return {"yt_playlists": [], "yt_likes": [], "error": None, "stale": True}
 
     yt_playlists: List[Dict[str, Any]] = []
     yt_likes: List[Dict[str, Any]] = []

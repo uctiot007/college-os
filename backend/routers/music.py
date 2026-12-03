@@ -98,7 +98,11 @@ def music_lyrics(artist: str = Query(""), title: str = Query("")):
 
 
 @router.get("/library")
-def music_library(refresh: bool = Query(False), db: Session = Depends(get_db)):
+def music_library(
+    refresh: bool = Query(False),
+    cached_only: bool = Query(False, description="Never call the YouTube API; use whatever is cached"),
+    db: Session = Depends(get_db),
+):
     playlists = (
         db.query(MusicPlaylist)
         .order_by(MusicPlaylist.pinned.desc(), MusicPlaylist.created_at.desc())
@@ -144,7 +148,7 @@ def music_library(refresh: bool = Query(False), db: Session = Depends(get_db)):
     total_seconds = sum(h.played_seconds for h in history)
     yt_auth = get_yt_auth_status()
     yt_account = (
-        fetch_yt_account_library(force_refresh=refresh)
+        fetch_yt_account_library(force_refresh=refresh, cached_only=cached_only)
         if yt_auth.get("connected")
         else {"yt_playlists": [], "yt_likes": []}
     )

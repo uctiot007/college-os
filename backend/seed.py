@@ -1,3 +1,4 @@
+import os
 import json
 from datetime import date, timedelta
 from sqlalchemy.orm import Session
@@ -11,8 +12,15 @@ from models import (
 )
 
 
+def demo_data_enabled() -> bool:
+    """Fresh installs start empty and personal; sample data only when asked for."""
+    return os.environ.get("COLLEGE_OS_DEMO_DATA") == "1"
+
+
 def seed_initial_data(db: Session) -> None:
-    """Populate tasteful starter local items once so the dashboard renders cleanly out of the box."""
+    """Populate sample items once (only when COLLEGE_OS_DEMO_DATA=1)."""
+    if not demo_data_enabled():
+        return
     already_seeded = db.query(AppMeta).filter(AppMeta.key == "initial_seed_v1").first()
     if already_seeded:
         return
@@ -154,7 +162,9 @@ def seed_initial_data(db: Session) -> None:
 
 
 def seed_music_data(db: Session) -> None:
-    """Seed starter Limusic playlists once."""
+    """Seed starter Limusic playlists once (only when COLLEGE_OS_DEMO_DATA=1)."""
+    if not demo_data_enabled():
+        return
     already_seeded = db.query(AppMeta).filter(AppMeta.key == "music_seed_v1").first()
     if already_seeded:
         return
