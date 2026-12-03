@@ -20,17 +20,30 @@ interface SettingsContextValue {
 
 const SettingsContext = createContext<SettingsContextValue | null>(null);
 
+// Bumped when a default changes in a way saved settings should pick up once.
+const MIGRATION_KEY = "college-os.settings-migration";
+const MIGRATION = 2; // 2: glass blur became opt-in (it made the overview stutter on laptops)
+
 function loadStored(): SettingsState {
   if (typeof window === "undefined") return { ...DEFAULT_SETTINGS };
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { ...DEFAULT_SETTINGS };
+    if (!raw) {
+      window.localStorage.setItem(MIGRATION_KEY, String(MIGRATION));
+      return { ...DEFAULT_SETTINGS };
+    }
     const parsed = JSON.parse(raw) as Record<string, unknown>;
     const out: SettingsState = { ...DEFAULT_SETTINGS };
     for (const [k, v] of Object.entries(parsed)) {
       const def = getDef(k);
       const clean = def ? coerce(def, v) : undefined;
       if (clean !== undefined) out[k] = clean;
+    }
+    if (Number(window.localStorage.getItem(MIGRATION_KEY) || 0) < MIGRATION) {
+      // Saved settings store every value, so a copy saved before glass became opt-in still says
+      // "on". Switch it off once; turning it back on afterwards sticks.
+      out["workbench.glass"] = false;
+      window.localStorage.setItem(MIGRATION_KEY, String(MIGRATION));
     }
     return out;
   } catch {
@@ -53,7 +66,8 @@ export function applySettingsToDocument(settings: SettingsState, themeOverride?:
     "--cos-muted": theme.colors.muted,
     "--cos-accent": accent,
     "--cos-accent-hi": accentHi,
-    "--cos-blur": settings["workbench.glass"] ? "14px" : "0px",
+    // "none", not blur(0px): a zero blur still makes the browser composite a filter layer.
+    "--cos-backdrop": settings["workbench.glass"] ? "blur(14px)" : "none",
   };
   const font = settings["workbench.headingFont"];
   vars["--cos-heading-font"] =

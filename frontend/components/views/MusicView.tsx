@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useMusicBars } from "@/lib/musicBars";
 import {
   ArrowLeft,
   BarChart3,
@@ -57,6 +58,35 @@ function formatTime(secs: number): string {
   return `${m}:${String(s).padStart(2, "0")}`;
 }
 
+/** 16-column dot-matrix visualiser. Subscribes to the bar levels on its own, so only these dots
+ * re-render each frame, not the whole music view. */
+function DotMatrixBars() {
+  const bars = useMusicBars();
+  return (
+    <>
+      {bars.map((val, colIdx) => {
+        const activeDots = Math.max(1, Math.round(val * 8));
+        return (
+          <div key={colIdx} className="flex flex-col-reverse gap-1">
+            {Array.from({ length: 8 }).map((_, rowIdx) => {
+              const lit = rowIdx < activeDots;
+              const isPeak = rowIdx >= 6 && lit;
+              return (
+                <span
+                  key={rowIdx}
+                  className={`h-1.5 w-1.5 rounded-full transition-opacity duration-75 ${
+                    isPeak ? "bg-cos-accent" : lit ? "bg-cos-fg" : "bg-cos-fg/12"
+                  }`}
+                />
+              );
+            })}
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
 export function MusicView() {
   const { get: getSetting } = useSettings();
   const showLyricsPreview = getSetting<boolean>("music.lyricsPreview");
@@ -86,7 +116,6 @@ export function MusicView() {
     automix,
     currentTime,
     duration,
-    bars,
     playTrack,
     playCollection,
     togglePlay,
@@ -474,29 +503,7 @@ export function MusicView() {
                     aria-label="Dot Matrix Audio Visualizer"
                     className="mt-6 flex h-24 w-full items-end justify-center gap-2 rounded-2xl border border-cos-fg/12 bg-cos-bg/70 px-5 py-3"
                   >
-                    {bars.map((val, colIdx) => {
-                      const activeDots = Math.max(1, Math.round(val * 8));
-                      return (
-                        <div key={colIdx} className="flex flex-col-reverse gap-1">
-                          {Array.from({ length: 8 }).map((_, rowIdx) => {
-                            const lit = rowIdx < activeDots;
-                            const isPeak = rowIdx >= 6 && lit;
-                            return (
-                              <span
-                                key={rowIdx}
-                                className={`h-1.5 w-1.5 rounded-full transition-opacity duration-75 ${
-                                  isPeak
-                                    ? "bg-cos-accent"
-                                    : lit
-                                    ? "bg-cos-fg"
-                                    : "bg-cos-fg/12"
-                                }`}
-                              />
-                            );
-                          })}
-                        </div>
-                      );
-                    })}
+                    <DotMatrixBars />
                   </div>)}
                 </div>
               )}

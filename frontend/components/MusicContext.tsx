@@ -9,6 +9,7 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { BAR_COUNT, setMusicBars } from "@/lib/musicBars";
 import { api } from "@/lib/api";
 import { FOCUS_TRACKS, FocusAudioEngine } from "@/lib/musicEngine";
 import type {
@@ -87,7 +88,6 @@ interface MusicContextValue {
   automix: boolean;
   currentTime: number;
   duration: number;
-  bars: number[];
 
   // Actions
   playTrack: (track: MusicTrack, newQueue?: MusicTrack[], openDeck?: boolean) => void;
@@ -174,7 +174,6 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
   const [automix, setAutomix] = useState(true);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
-  const [bars, setBars] = useState<number[]>(Array.from({ length: 16 }, () => 0.1));
   const [library, setLibrary] = useState<MusicLibraryResponse | null>(null);
 
   const currentTrack = queue[queueIndex] || null;
@@ -277,26 +276,32 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
     };
   }, [muted, volume]);
 
-  // Progress timer + Visualizer loop
+  // Visualiser loop: runs only while music plays and writes to its own small store, so the rest
+  // of the app doesn't re-render every frame.
   useEffect(() => {
+    if (!isPlaying) {
+      setMusicBars(null);
+      return;
+    }
     let rafId = 0;
     const tick = () => {
-      if (isPlaying && isSynthMode && engineRef.current) {
-        setBars(engineRef.current.getFrequencyBars(16));
-      } else if (isPlaying && !isSynthMode) {
+      if (isSynthMode && engineRef.current) {
+        setMusicBars(engineRef.current.getFrequencyBars(BAR_COUNT));
+      } else {
         const t = Date.now() / 190;
-        setBars(
-          Array.from({ length: 16 }, (_, i) =>
+        setMusicBars(
+          Array.from({ length: BAR_COUNT }, (_, i) =>
             Math.max(0.14, Math.min(0.95, 0.45 + 0.38 * Math.sin(t + i * 0.7) * Math.cos(t * 0.4 + i)))
           )
         );
-      } else {
-        setBars(Array.from({ length: 16 }, () => 0.1));
       }
       rafId = window.requestAnimationFrame(tick);
     };
     rafId = window.requestAnimationFrame(tick);
-    return () => window.cancelAnimationFrame(rafId);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      setMusicBars(null);
+    };
   }, [isPlaying, isSynthMode]);
 
   useEffect(() => {
@@ -591,7 +596,6 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
         automix,
         currentTime,
         duration,
-        bars,
         playTrack,
         playCollection,
         togglePlay,

@@ -25,7 +25,7 @@
   --cos-accent: #e78a4e;
   --cos-accent-hi: #f09b63;
   --cos-radius: 1rem;
-  --cos-blur: 14px;
+  --cos-backdrop: none;
   --cos-heading-font: var(--font-dot), monospace;
   color-scheme: dark;
 
@@ -81,11 +81,19 @@ body {
 /* ---------- Surfaces ---------- */
 .dot-matrix-surface {
   background-color: color-mix(in srgb, var(--cos-surface) 88%, transparent);
-  backdrop-filter: blur(var(--cos-blur));
+  backdrop-filter: var(--cos-backdrop);
   border: 1px solid color-mix(in srgb, var(--cos-fg) 14%, transparent);
   box-shadow:
     0 1px 0 0 color-mix(in srgb, var(--cos-fg) 6%, transparent) inset,
     0 18px 40px -24px rgb(0 0 0 / 0.55);
+}
+
+/* Panels that redraw every frame (the constellation canvas) must not sit on a backdrop filter:
+   the GPU would re-blur the whole panel 60 times a second. Solid surface, same look. */
+.cos-solid-surface {
+  background-color: var(--cos-surface);
+  backdrop-filter: none;
+  contain: layout paint;
 }
 
 /* Floating layer: cards hover above the canvas and gently bob (motion setting permitting). */

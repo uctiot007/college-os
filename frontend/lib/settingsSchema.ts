@@ -100,10 +100,11 @@ export const SETTINGS: SettingDef[] = [
   {
     key: "workbench.glass",
     title: "Glass Blur",
-    description: "Frosted-glass blur on cards. Turn off on slower laptops.",
+    description:
+      "Frosted-glass blur on cards. Off by default: the GPU has to re-blur every card on every frame, which made the overview stutter on laptops. The constellation panel never blurs.",
     category: "Appearance",
     type: "boolean",
-    default: true,
+    default: false,
   },
   {
     key: "workbench.density",

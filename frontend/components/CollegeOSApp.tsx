@@ -32,6 +32,19 @@ import { SettingsPanel } from "./SettingsPanel";
 import { SetupWizard } from "./SetupWizard";
 import { FocusButton, FocusProvider } from "./FocusSession";
 import { NavCardLoop } from "./NavCardLoop";
+import { useMusicBars } from "@/lib/musicBars";
+
+/** Tiny "now playing" meter; the only part of the overview that updates every frame. */
+function NowPlayingBars() {
+  const bars = useMusicBars();
+  return (
+    <div className="hidden sm:flex items-end gap-[3px] h-5 px-1">
+      {bars.slice(0, 6).map((b, i) => (
+        <span key={i} className="w-[3px] rounded-full bg-cos-accent transition-all duration-75" style={{ height: `${Math.max(4, Math.round(b * 20))}px` }} />
+      ))}
+    </div>
+  );
+}
 import { TiltCard } from "./TiltCard";
 import { CommandPalette } from "./CommandPalette";
 import { ConnectionRing } from "./ConnectionRing";
@@ -88,7 +101,7 @@ function CollegeOSShell() {
     setSettingsOpen(true);
   }, []);
 
-  const { nowPlayingTitle, nowPlayingArtist, isPlaying, bars } = useMusic();
+  const { nowPlayingTitle, nowPlayingArtist, isPlaying } = useMusic();
 
   // Every dashboard load gets a sequence number. A slow full sync that finishes after a
   // quicker reload (for example after a delete) must not put deleted items back on screen.
@@ -497,11 +510,7 @@ function CollegeOSShell() {
         </div>
         <div className="flex shrink-0 items-center gap-2">
           {card.id === "music" && isPlaying ? (
-            <div className="hidden sm:flex items-end gap-[3px] h-5 px-1">
-              {bars.slice(0, 6).map((b, i) => (
-                <span key={i} className="w-[3px] rounded-full bg-cos-accent transition-all duration-75" style={{ height: `${Math.max(4, Math.round(b * 20))}px` }} />
-              ))}
-            </div>
+            <NowPlayingBars />
           ) : card.badge ? (
             <span
               className={`rounded-full border px-2 py-0.5 font-mono-tech text-[10px] tracking-wider ${
@@ -588,7 +597,7 @@ function CollegeOSShell() {
 
               {layout === "constellation" ? (
                 <>
-                  <section className="dot-matrix-surface relative flex min-h-[300px] flex-1 flex-col overflow-hidden rounded-2xl">
+                  <section className="dot-matrix-surface cos-solid-surface relative flex min-h-[300px] flex-1 flex-col overflow-hidden rounded-2xl">
                     <div className="pointer-events-none absolute left-4 right-4 top-3 z-10 flex items-center justify-between font-mono-tech text-[10px] tracking-[0.18em] text-cos-muted">
                       <span>CONSTELLATION</span>
                       <span className="flex items-center gap-3">
