@@ -35,6 +35,15 @@ declare global {
         setEnabled: (enabled: boolean) => Promise<ShieldStatus>;
       };
       openExternal?: (url: string) => Promise<void>;
+      classroom?: {
+        show: (bounds: { x: number; y: number; width: number; height: number }) => Promise<unknown>;
+        hide: () => Promise<void>;
+        nav: (cmd: "back" | "forward" | "reload" | "home" | "external") => Promise<void>;
+        load: (url: string) => Promise<void>;
+        signOut: () => Promise<void>;
+        state: () => Promise<import("@/components/ClassroomEmbed").ClassroomState | null>;
+        onState: (cb: (st: import("@/components/ClassroomEmbed").ClassroomState) => void) => () => void;
+      };
       ytMusic?: {
         signIn: () => Promise<{ ok: boolean; cancelled?: boolean; message?: string; status?: MusicAuthStatus }>;
       };

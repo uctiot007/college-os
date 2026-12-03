@@ -7,6 +7,9 @@ const net = require("net");
 const path = require("path");
 const { Shield } = require("./lib/shield");
 const { signInToYouTubeMusic } = require("./lib/ytmLogin");
+const { ClassroomHost } = require("./lib/classroom");
+
+const classroom = new ClassroomHost();
 
 // Every renderer runs in Chromium's OS-level sandbox.
 app.enableSandbox();
@@ -240,6 +243,31 @@ function registerIpc() {
     if (res.status === 200) return { ok: true, status: res.body };
     return { ok: false, message: (res.body && res.body.detail) || "YouTube Music sign-in failed." };
   });
+  ipcMain.handle("cos:classroom-show", (event, bounds) => {
+    if (!isTrustedSender(event) || !mainWindow) throw new Error("untrusted sender");
+    if (!bounds || [bounds.x, bounds.y, bounds.width, bounds.height].some((n) => typeof n !== "number" || !Number.isFinite(n))) return null;
+    return classroom.show(mainWindow, bounds);
+  });
+  ipcMain.handle("cos:classroom-hide", (event) => {
+    if (!isTrustedSender(event)) throw new Error("untrusted sender");
+    classroom.hide();
+  });
+  ipcMain.handle("cos:classroom-nav", (event, cmd) => {
+    if (!isTrustedSender(event)) throw new Error("untrusted sender");
+    classroom.nav(String(cmd));
+  });
+  ipcMain.handle("cos:classroom-load", (event, url) => {
+    if (!isTrustedSender(event)) throw new Error("untrusted sender");
+    classroom.load(String(url));
+  });
+  ipcMain.handle("cos:classroom-sign-out", async (event) => {
+    if (!isTrustedSender(event)) throw new Error("untrusted sender");
+    await classroom.signOut();
+  });
+  ipcMain.handle("cos:classroom-state", (event) => {
+    if (!isTrustedSender(event)) throw new Error("untrusted sender");
+    return classroom.state();
+  });
   ipcMain.handle("cos:open-external", (event, url) => {
     if (!isTrustedSender(event)) throw new Error("untrusted sender");
     if (typeof url === "string" && /^https:\/\//i.test(url)) shell.openExternal(url);
@@ -290,6 +318,11 @@ function createWindow(port) {
     }
   });
   mainWindow.webContents.on("will-attach-webview", (event) => event.preventDefault());
+
+  // A reload of the app page drops the slot that positioned the Classroom view.
+  mainWindow.webContents.on("did-start-navigation", (_e, _url, isInPlace, isMainFrame) => {
+    if (isMainFrame && !isInPlace) classroom.hide();
+  });
 
   mainWindow.on("closed", () => {
     mainWindow = null;

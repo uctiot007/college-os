@@ -111,3 +111,14 @@ test("focus session: stopwatch, custom pomodoro with phase change, meditation ti
   expect(await page.locator("audio").count()).toBe(0);
   expect(errors).toEqual([]);
 });
+
+test("coursework: Full Classroom tab offers the real site (new tab in a browser)", async ({ page }) => {
+  await openApp(page);
+  await page.getByTestId("nav-coursework").click({ force: true });
+  await page.getByRole("tab", { name: "Full Classroom" }).click();
+  const fallback = page.getByTestId("classroom-web-fallback");
+  await expect(fallback).toBeVisible();
+  await expect(fallback.getByRole("link", { name: /Open Google Classroom/ })).toHaveAttribute("href", "https://classroom.google.com/");
+  await page.getByRole("tab", { name: "Deadlines" }).click();
+  await expect(fallback).toBeHidden();
+});

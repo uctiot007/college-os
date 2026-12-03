@@ -238,6 +238,7 @@ export function CommandPalette({
     <AnimatePresence>
       {open && (
         <motion.div
+          data-overlay="command-palette"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}

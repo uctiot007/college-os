@@ -33,6 +33,15 @@ and Google.
 Because every student uses their own client, the 100-user cap and Google's verification review for
 a shared app never apply.
 
+## Full Google Classroom
+
+Coursework has two tabs. **Deadlines** is the synced view from the Classroom API (calendar, graph,
+reminders). **Full Classroom** is the real classroom.google.com: in the desktop app it opens inside
+the page in a sandboxed view with its own sign-in (separate from music and from the API sign-in),
+so submitting work, comments and Docs all work as on the website. It can only browse Google's own
+sites; other links open in your browser. Browsers don't allow Classroom to be embedded, so the web
+version opens it in a new tab. "Open in Classroom" on an assignment jumps straight to it.
+
 ## Security model
 
 - The backend only listens on `127.0.0.1` and rejects any request without the `X-College-OS-Token`

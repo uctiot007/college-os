@@ -30,6 +30,39 @@ test("desktop app boots securely, talks to its backend and runs Shield", async (
   }));
   expect(isolation).toEqual({ bridge: "function", require: "undefined", process: "undefined" });
 
+  // Full Classroom: a native sandboxed view in its own partition, laid over the slot, and
+  // hidden while a dialog (here the focus panel) is open.
+  // Fresh profile: the first-run accounts wizard is open; close it.
+  const closeSetup = win.getByRole("button", { name: "Close setup" });
+  if (await closeSetup.isVisible().catch(() => false)) await closeSetup.click();
+  await win.getByTestId("nav-coursework").focus(); // focus pauses the moving card rail
+  await win.keyboard.press("Enter");
+  await win.getByRole("tab", { name: "Full Classroom" }).click();
+  const slot = win.getByTestId("classroom-slot");
+  await expect(slot).toBeVisible();
+  const viewInfo = () =>
+    app.evaluate(({ BrowserWindow }) => {
+      const w = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().startsWith("http://127.0.0.1"));
+      const views = (w?.contentView.children ?? []).filter((v) => "webContents" in v);
+      return views.map((v) => {
+        const wc = (v as unknown as { webContents: Electron.WebContents }).webContents;
+        return { bounds: v.getBounds(), visible: v.getVisible(), url: wc.getURL(), partition: wc.session.storagePath || "" };
+      });
+    });
+  await expect.poll(async () => (await viewInfo()).some((v) => v.visible), { timeout: 10_000 }).toBe(true);
+  const [cv] = (await viewInfo()).filter((v) => /college-os-classroom/.test(v.partition));
+  const sb = (await slot.boundingBox())!;
+  console.log("Classroom view:", JSON.stringify(cv), "slot:", JSON.stringify(sb));
+  expect(Math.abs(cv.bounds.x - sb.x)).toBeLessThanOrEqual(1);
+  expect(Math.abs(cv.bounds.width - sb.width)).toBeLessThanOrEqual(1);
+  await win.getByTestId("focus-button").click();
+  await expect.poll(async () => (await viewInfo()).some((v) => v.visible), { timeout: 5_000 }).toBe(false);
+  await win.getByRole("button", { name: "Close focus session" }).click();
+  await expect.poll(async () => (await viewInfo()).some((v) => v.visible), { timeout: 5_000 }).toBe(true);
+  // Leaving the page hides it.
+  await win.getByRole("button", { name: "OVERVIEW" }).click();
+  await expect.poll(async () => (await viewInfo()).some((v) => v.visible), { timeout: 5_000 }).toBe(false);
+
   // The app window cannot navigate away or open popups.
   const before = win.url();
   await win.evaluate(() => {

@@ -12,6 +12,7 @@ import {
   StickyNote,
 } from "lucide-react";
 import type { AssignmentItem, CourseItem, CourseNote } from "@/lib/types";
+import { ClassroomEmbed } from "../ClassroomEmbed";
 
 interface CourseworkViewProps {
   connected: boolean;
@@ -26,7 +27,50 @@ interface CourseworkViewProps {
   onRetrySync: () => Promise<void>;
 }
 
-export function CourseworkView({
+type Pane = "deadlines" | "classroom";
+
+/** Deadlines (synced through the Classroom API) and the full Classroom site, side by side as tabs. */
+export function CourseworkView(props: CourseworkViewProps) {
+  const [pane, setPane] = useState<Pane>("deadlines");
+  const [openUrl, setOpenUrl] = useState<string | null>(null);
+  const tabs: Array<{ id: Pane; label: string }> = [
+    { id: "deadlines", label: "Deadlines" },
+    { id: "classroom", label: "Full Classroom" },
+  ];
+  return (
+    <div className="flex flex-1 min-h-0 flex-col gap-3">
+      <div role="tablist" aria-label="Coursework" className="flex w-fit gap-1 rounded-full border border-cos-fg/15 bg-cos-surface/80 p-1">
+        {tabs.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            aria-selected={pane === t.id}
+            onClick={() => setPane(t.id)}
+            className={`rounded-full px-4 py-1.5 font-mono-tech text-[10px] uppercase tracking-wider transition ${
+              pane === t.id ? "bg-cos-accent text-cos-bg" : "text-cos-muted hover:text-cos-fg"
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+      {pane === "deadlines" ? (
+        <DeadlinesPane
+          {...props}
+          onOpenInClassroom={(url) => {
+            setOpenUrl(url);
+            setPane("classroom");
+          }}
+        />
+      ) : (
+        <ClassroomEmbed openUrl={openUrl} onOpened={() => setOpenUrl(null)} />
+      )}
+    </div>
+  );
+}
+
+function DeadlinesPane({
   connected,
   courses,
   assignments,
@@ -37,7 +81,8 @@ export function CourseworkView({
   onSaveNote,
   onConnect,
   onRetrySync,
-}: CourseworkViewProps) {
+  onOpenInClassroom,
+}: CourseworkViewProps & { onOpenInClassroom: (url: string) => void }) {
   const [selectedCourseId, setSelectedCourseId] = useState<string>("ALL");
   const [statusFilter, setStatusFilter] = useState<"all" | "pending" | "submitted">("all");
   const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({});
@@ -278,14 +323,13 @@ export function CourseworkView({
                     </div>
                   )}
                   {a.alternate_link && (
-                    <a
-                      href={a.alternate_link}
-                      target="_blank"
-                      rel="noreferrer"
+                    <button
+                      type="button"
+                      onClick={() => onOpenInClassroom(a.alternate_link)}
                       className="mt-2 inline-flex items-center gap-1 font-mono-tech text-[10px] text-cos-accent hover:underline"
                     >
-                      OPEN <ExternalLink className="h-2.5 w-2.5" />
-                    </a>
+                      OPEN IN CLASSROOM <ExternalLink className="h-2.5 w-2.5" />
+                    </button>
                   )}
                 </div>
               </div>
