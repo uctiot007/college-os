@@ -29,6 +29,8 @@ TOKEN_HEADER = "x-college-os-token"
 PROTECTED_PREFIXES = ("/api", "/auth")
 ALLOWED_HOSTS = {"127.0.0.1", "localhost", "[::1]"}
 DEV_ORIGINS = {"http://localhost:3000", "http://127.0.0.1:3000"}
+# No request to this app is anywhere near this big (the OAuth client file is a few KB).
+MAX_BODY_BYTES = 1_000_000
 
 CONTENT_SECURITY_POLICY = "; ".join(
     [
@@ -84,13 +86,15 @@ def _host_only(host_header: str) -> str:
 
 
 class LocalSecurityMiddleware(BaseHTTPMiddleware):
-    def __init__(self, app, token: str, extra_origins: Iterable[str] = ()):  # type: ignore[no-untyped-def]
+    def __init__(self, app, token: str, extra_origins: Iterable[str] = (), allow_dev_origins: bool = True):  # type: ignore[no-untyped-def]
         super().__init__(app)
         self.token = token
         self.extra_origins = set(extra_origins)
+        # The desktop app serves its own UI, so the Next.js dev server origin is not trusted there.
+        self.dev_origins = DEV_ORIGINS if allow_dev_origins else set()
 
     def _origin_allowed(self, request: Request, origin: str) -> bool:
-        if origin in self.extra_origins or origin in DEV_ORIGINS:
+        if origin in self.extra_origins or origin in self.dev_origins:
             return True
         host = request.headers.get("host", "")
         return origin in {f"http://{host}", f"https://{host}"}
@@ -105,6 +109,17 @@ class LocalSecurityMiddleware(BaseHTTPMiddleware):
             return JSONResponse({"detail": "Origin not allowed"}, status_code=403)
         if origin == "null":
             return JSONResponse({"detail": "Origin not allowed"}, status_code=403)
+
+        length = request.headers.get("content-length")
+        if length is not None:
+            try:
+                too_big = int(length) > MAX_BODY_BYTES
+            except ValueError:
+                return JSONResponse({"detail": "Bad Content-Length"}, status_code=400)
+            if too_big:
+                return JSONResponse({"detail": "Request too large"}, status_code=413)
+        elif request.headers.get("transfer-encoding", "").lower() == "chunked":
+            return JSONResponse({"detail": "Chunked uploads are not accepted"}, status_code=411)
 
         path = request.url.path
         if request.method != "OPTIONS" and path.startswith(PROTECTED_PREFIXES):

@@ -11,7 +11,15 @@ const HOME_URL = "https://classroom.google.com/";
 function isClassroomUrl(url) {
   try {
     const u = new URL(url);
-    return u.protocol === "https:" && u.hostname === "classroom.google.com";
+    return (
+      typeof url === "string" &&
+      url.length <= 2048 &&
+      u.protocol === "https:" &&
+      u.hostname === "classroom.google.com" &&
+      !u.username &&
+      !u.password &&
+      !u.port
+    );
   } catch {
     return false;
   }
@@ -55,13 +63,14 @@ function findAppBrowser(platform = process.platform, env = process.env, exists =
  * COLLEGE_OS_CLASSROOM_DRYRUN=1 returns the plan without launching anything (tests).
  */
 function openClassroom(requested, { shell = require("electron").shell } = {}) {
-  const url = requested && isClassroomUrl(requested) ? requested : HOME_URL;
+  // Normalised form only, so nothing odd in the string reaches the browser's command line.
+  const url = requested && isClassroomUrl(requested) ? new URL(requested).href : HOME_URL;
   const browser = findAppBrowser();
   const plan = browser ? { mode: "app", browser: browser.name, url } : { mode: "browser", browser: null, url };
   if (process.env.COLLEGE_OS_CLASSROOM_DRYRUN === "1") return plan;
   if (browser) {
     try {
-      const child = spawn(browser.path, [`--app=${url}`], { detached: true, stdio: "ignore" });
+      const child = spawn(browser.path, [`--app=${url}`], { detached: true, stdio: "ignore", shell: false, windowsHide: false });
       child.on("error", () => shell.openExternal(url));
       child.unref();
       return plan;

@@ -161,7 +161,7 @@ test("focus session: stopwatch, custom pomodoro with phase change, meditation ti
 
 test("coursework: Full Classroom tab opens the real site in the browser", async ({ page, context }) => {
   await openApp(page);
-  await page.getByTestId("nav-coursework").click({ force: true });
+  await page.getByTestId("nav-coursework").evaluate((el) => (el as HTMLElement).click());
   await page.getByRole("tab", { name: "Full Classroom" }).click();
   const launcher = page.getByTestId("classroom-launcher");
   await expect(launcher).toBeVisible();
@@ -177,7 +177,7 @@ test("coursework: Full Classroom tab opens the real site in the browser", async 
 
 test("music sign-in dialog links to music.youtube.com for the browser sign-in", async ({ page }) => {
   await openApp(page);
-  await page.getByTestId("nav-music").click({ force: true });
+  await page.getByTestId("nav-music").evaluate((el) => (el as HTMLElement).click());
   await page.getByRole("button", { name: "SIGN IN TO YOUTUBE MUSIC" }).click();
   const dialog = page.getByRole("dialog", { name: "Sign in to YouTube Music" });
   await expect(dialog.getByRole("link", { name: "Open music.youtube.com" })).toHaveAttribute("href", "https://music.youtube.com/");

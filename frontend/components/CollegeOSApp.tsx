@@ -122,8 +122,24 @@ function CollegeOSShell() {
   }, []);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- state is only set after the fetch resolves
-    void loadDashboard(false, staleBump > 0);
+    if (staleBump > 0) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- state is only set after the fetch resolves
+      void loadDashboard(false, true);
+      return;
+    }
+    // Launch: show what is saved locally (signed-in account, last Classroom and Gmail data) at
+    // once, then refresh from Google in the background.
+    let cancelled = false;
+    void (async () => {
+      await loadDashboard(false, true);
+      if (!cancelled) {
+        setIsSyncing(true);
+        await loadDashboard(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, [loadDashboard, staleBump]);
 
   useEffect(() => {

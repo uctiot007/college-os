@@ -11,7 +11,9 @@ const { openClassroom } = require("./lib/classroom");
 // Every renderer runs in Chromium's OS-level sandbox.
 app.enableSandbox();
 
-if (!app.requestSingleInstanceLock()) {
+// A second copy just focuses the first one and exits before doing anything else.
+const isPrimaryInstance = app.requestSingleInstanceLock();
+if (!isPrimaryInstance) {
   app.quit();
 }
 
@@ -90,11 +92,11 @@ function waitForHealth(port, timeoutMs = 30000) {
         res.resume();
         if (res.statusCode === 200) resolve();
         else if (Date.now() - start > timeoutMs) reject(new Error(`Backend health check returned ${res.statusCode}`));
-        else setTimeout(check, 250);
+        else setTimeout(check, 40);
       });
       req.on("error", () => {
         if (Date.now() - start > timeoutMs) reject(new Error("Timed out waiting for the college-os backend to start"));
-        else setTimeout(check, 250);
+        else setTimeout(check, 40);
       });
       req.end();
     };
@@ -106,9 +108,10 @@ function resolvePaths() {
   const isPackaged = app.isPackaged;
   const resourcesBase = isPackaged ? process.resourcesPath : path.resolve(__dirname, "..");
   const sidecarName = process.platform === "win32" ? "college-os-backend.exe" : "college-os-backend";
+  // PyInstaller folder build: sidecar/college-os-backend/<executable>
   const sidecarExe = isPackaged
-    ? path.join(resourcesBase, "sidecar", sidecarName)
-    : path.join(__dirname, "sidecar", sidecarName);
+    ? path.join(resourcesBase, "sidecar", "college-os-backend", sidecarName)
+    : path.join(__dirname, "sidecar", "college-os-backend", sidecarName);
   const frontendDir = isPackaged ? path.join(resourcesBase, "frontend") : path.join(resourcesBase, "frontend", "out");
   const apiDir = path.join(resourcesBase, "api");
   const devPython =
@@ -122,10 +125,12 @@ function resolvePaths() {
 let lastBackendError = "";
 
 async function startBackend() {
-  backendPort = await findFreePort();
-  const paths = resolvePaths();
   const userDataDir = app.getPath("userData");
   fs.mkdirSync(userDataDir, { recursive: true });
+  // Port and keychain lookups run side by side.
+  const [port, storeKey] = await Promise.all([findFreePort(), getStoreKey()]);
+  backendPort = port;
+  const paths = resolvePaths();
 
   const env = {
     ...process.env,
@@ -135,11 +140,12 @@ async function startBackend() {
     COLLEGE_OS_API_DIR: paths.apiDir,
     COLLEGE_OS_FRONTEND_DIR: paths.frontendDir,
     COLLEGE_OS_API_TOKEN: API_TOKEN,
+    COLLEGE_OS_EXIT_WITH_PARENT: "1",
   };
-  const storeKey = await getStoreKey();
   if (storeKey) env.COLLEGE_OS_STORE_KEY = storeKey;
 
-  const opts = { env, stdio: ["ignore", "pipe", "pipe"], windowsHide: true };
+  // stdin stays open for the backend's lifetime; if this app dies, the backend notices and exits.
+  const opts = { env, stdio: ["pipe", "ignore", "pipe"], windowsHide: true };
   if (fs.existsSync(paths.sidecarExe)) {
     backendProc = spawn(paths.sidecarExe, [], opts);
   } else if (!paths.isPackaged && fs.existsSync(paths.devPython)) {
@@ -180,6 +186,18 @@ function isTrustedSender(event) {
   return backendPort !== null && (url === appOrigin() || url.startsWith(appOrigin() + "/"));
 }
 
+/** A normalised https URL without embedded credentials, or null. */
+function safeHttpsUrl(url) {
+  if (typeof url !== "string" || url.length > 4096) return null;
+  try {
+    const u = new URL(url);
+    if (u.protocol !== "https:" || u.username || u.password) return null;
+    return u.href;
+  } catch {
+    return null;
+  }
+}
+
 function registerIpc() {
   ipcMain.handle("cos:get-api-token", (event) => {
     if (!isTrustedSender(event)) throw new Error("untrusted sender");
@@ -203,7 +221,8 @@ function registerIpc() {
   });
   ipcMain.handle("cos:open-external", (event, url) => {
     if (!isTrustedSender(event)) throw new Error("untrusted sender");
-    if (typeof url === "string" && /^https:\/\//i.test(url)) shell.openExternal(url);
+    const safe = safeHttpsUrl(url);
+    if (safe) shell.openExternal(safe);
   });
 }
 
@@ -213,6 +232,14 @@ function hardenSession(ses) {
   ses.setPermissionRequestHandler((_wc, permission, callback) => callback(allowed.has(permission)));
   ses.setPermissionCheckHandler((_wc, permission) => allowed.has(permission));
 }
+
+// Shown the instant the app opens, while the local backend starts (well under a second).
+const SPLASH = `data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html><html><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<style>html,body{margin:0;height:100%;background:#141617;color:#e8e6e1;font:12px ui-monospace,Menlo,Consolas,monospace;-webkit-app-region:drag}
+body{display:flex;align-items:center;justify-content:center;letter-spacing:.3em}
+i{display:inline-block;width:6px;height:6px;margin-right:10px;border-radius:50%;background:#ff5a36;animation:p 1s ease-in-out infinite}
+@keyframes p{50%{opacity:.25}}</style></head><body><i></i>COLLEGE-OS</body></html>`)}`;
 
 function createWindow(port) {
   mainWindow = new BrowserWindow({
@@ -235,19 +262,21 @@ function createWindow(port) {
     },
   });
 
-  mainWindow.loadURL(`http://127.0.0.1:${port}/`);
+  mainWindow.loadURL(port ? `http://127.0.0.1:${port}/` : SPLASH);
 
   // Popups: only https links, and they open in the system browser.
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https:\/\//i.test(url)) shell.openExternal(url);
+    const safe = safeHttpsUrl(url);
+    if (safe) shell.openExternal(safe);
     return { action: "deny" };
   });
 
   // The app window may never navigate away from the local app.
   mainWindow.webContents.on("will-navigate", (event, url) => {
-    if (!url.startsWith(appOrigin())) {
+    if (!url.startsWith(appOrigin() + "/") && url !== appOrigin()) {
       event.preventDefault();
-      if (/^https:\/\//i.test(url)) shell.openExternal(url);
+      const safe = safeHttpsUrl(url);
+      if (safe) shell.openExternal(safe);
     }
   });
   mainWindow.webContents.on("will-attach-webview", (event) => event.preventDefault());
@@ -288,6 +317,7 @@ app.on("second-instance", () => {
 });
 
 app.whenReady().then(async () => {
+  if (!isPrimaryInstance) return;
   setupMenu();
   registerIpc();
   hardenSession(session.defaultSession);
@@ -298,9 +328,12 @@ app.whenReady().then(async () => {
     shield.enable(session.defaultSession).catch((err) => console.warn("Shield failed:", err));
   }
 
+  // Open the window straight away and start the backend at the same time.
+  createWindow(null);
   try {
     const port = await startBackend();
-    createWindow(port);
+    if (mainWindow) mainWindow.loadURL(`http://127.0.0.1:${port}/`);
+    else createWindow(port);
   } catch (err) {
     dialog.showErrorBox("college-os failed to start", err instanceof Error ? err.message : String(err));
     app.quit();
@@ -314,9 +347,11 @@ app.whenReady().then(async () => {
 app.on("web-contents-created", (_event, contents) => {
   // Defence in depth for any frame or webview: no new windows, no navigation off-app.
   contents.setWindowOpenHandler(({ url }) => {
-    if (/^https:\/\//i.test(url)) shell.openExternal(url);
+    const safe = safeHttpsUrl(url);
+    if (safe) shell.openExternal(safe);
     return { action: "deny" };
   });
+  contents.on("will-attach-webview", (event) => event.preventDefault());
 });
 
 app.on("before-quit", () => {

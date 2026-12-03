@@ -25,6 +25,7 @@ from services.oauth_client import (
 )
 
 TOKEN_PATH = DATA_DIR / "token.json"  # encrypted in place on first read
+PROFILE_PATH = DATA_DIR / "google_profile.bin"  # the signed-in address, so launch needs no network
 
 SCOPES = [
     "https://www.googleapis.com/auth/classroom.courses.readonly",
@@ -38,6 +39,35 @@ _auth_in_progress = False
 _last_auth_error: Optional[str] = None
 _cached_email: Optional[str] = None
 _cached_creds: Optional[Credentials] = None
+
+_saved_login: Optional[bool] = None
+
+
+def has_saved_login() -> bool:
+    """True when a usable sign-in is saved on disk. No network, so it is instant at launch."""
+    global _saved_login
+    if _cached_creds is not None:
+        return True
+    if _saved_login is None:
+        try:
+            info = secure_store.read_json(TOKEN_PATH)
+            _saved_login = bool(
+                info
+                and info.get("refresh_token")
+                and _has_required_scopes(Credentials.from_authorized_user_info(info))
+            )
+        except Exception:
+            _saved_login = False
+    return _saved_login
+
+
+def _saved_email() -> Optional[str]:
+    try:
+        data = secure_store.read_json(PROFILE_PATH)
+    except Exception:
+        return None
+    return data.get("email") if isinstance(data, dict) else None
+
 
 __all__ = [
     "credentials_configured",
@@ -90,8 +120,20 @@ def get_credentials() -> Optional[Credentials]:
                 return creds
             except Exception:
                 _cached_creds = None
+                _mark_login_unusable()
                 return None
         return None
+
+
+def _forget_saved_login() -> None:
+    global _saved_login
+    _saved_login = None
+
+
+def _mark_login_unusable() -> None:
+    """The saved token was refused by Google: stop reporting it as signed in."""
+    global _saved_login
+    _saved_login = False
 
 
 def _creds_to_info(creds: Credentials) -> dict:
@@ -111,12 +153,26 @@ def get_connected_email(creds: Optional[Credentials]) -> Optional[str]:
         gmail = build("gmail", "v1", credentials=creds, cache_discovery=False)
         profile = gmail.users().getProfile(userId="me").execute()
         _cached_email = profile.get("emailAddress")
+        if _cached_email:
+            secure_store.write_json(PROFILE_PATH, {"email": _cached_email})
         return _cached_email
     except Exception:
         return None
 
 
-def get_auth_status() -> dict:
+def get_auth_status(fast: bool = False) -> dict:
+    """Sign-in state. `fast` answers from what is saved on disk without calling Google, so the
+    app shows the account the moment it opens; a normal call then confirms it in the background."""
+    if fast and has_saved_login():
+        return {
+            "connected": True,
+            "email": _cached_email or _saved_email(),
+            "scopes": list(_cached_creds.scopes) if (_cached_creds and _cached_creds.scopes) else SCOPES,
+            "credentials_configured": credentials_configured(),
+            "project_id": get_project_id(),
+            "auth_in_progress": _auth_in_progress,
+            "last_error": _last_auth_error,
+        }
     creds = get_credentials()
     connected = bool(creds and creds.valid)
     email = get_connected_email(creds) if connected else None
@@ -149,6 +205,8 @@ def _run_flow_worker(client_config: dict) -> None:
         with _creds_lock:
             _cached_creds = creds
         _cached_email = None
+        _forget_saved_login()
+        secure_store.delete(PROFILE_PATH)
         get_connected_email(creds)
         _last_auth_error = None
     except Exception as exc:
@@ -195,4 +253,6 @@ def logout() -> dict:
     with _creds_lock:
         _cached_creds = None
     secure_store.delete(TOKEN_PATH)
+    secure_store.delete(PROFILE_PATH)
+    _forget_saved_login()
     return {"status": "logged_out", "connected": False, "message": "Disconnected Google and deleted the local token."}

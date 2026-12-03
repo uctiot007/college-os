@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
@@ -8,7 +9,7 @@ from routers.hobbies import _serialize_hobby
 from schemas import CourseNoteOut, EventOut, ReminderOut
 from services.google_auth import get_auth_status
 from services.google_sync import (
-    clear_google_cache,
+    expire_google_cache,
     get_assignments,
     get_college_emails,
     get_courses,
@@ -24,12 +25,15 @@ def get_dashboard(
     db: Session = Depends(get_db),
 ):
     today_str = date.today().isoformat()
-    auth = get_auth_status()
-
     stale_ok = local_only and not refresh
-    courses_res = get_courses(force_refresh=refresh, allow_stale=stale_ok)
-    assignments_res = get_assignments(force_refresh=refresh, allow_stale=stale_ok)
-    emails_res = get_college_emails(force_refresh=refresh, allow_stale=stale_ok)
+    # A quick load answers from what is saved locally; a full load talks to Google, with
+    # Gmail and Classroom fetched side by side.
+    auth = get_auth_status(fast=stale_ok)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        emails_future = pool.submit(get_college_emails, force_refresh=refresh, allow_stale=stale_ok)
+        courses_res = get_courses(force_refresh=refresh, allow_stale=stale_ok)
+        assignments_res = get_assignments(force_refresh=refresh, allow_stale=stale_ok, courses_res=courses_res)
+        emails_res = emails_future.result()
 
     # Read local data after the (possibly slow) Google calls so the response reflects
     # any edit or delete made while the sync was running.
@@ -87,5 +91,5 @@ def get_dashboard(
 
 @router.post("/sync/refresh")
 def refresh_sync():
-    clear_google_cache()
+    expire_google_cache()
     return {"status": "cache_cleared"}

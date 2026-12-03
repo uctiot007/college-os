@@ -50,13 +50,17 @@ app = FastAPI(
 # Only the Next.js dev server needs CORS; the desktop app is same-origin.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
+    allow_origins=[] if os.environ.get("COLLEGE_OS_FRONTEND_DIR") else ["http://localhost:3000", "http://127.0.0.1:3000"],
     allow_credentials=False,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
     allow_headers=["content-type", "x-college-os-token"],
 )
 # Added last so it runs first: host, origin and token checks before anything else.
-app.add_middleware(LocalSecurityMiddleware, token=API_TOKEN)
+app.add_middleware(
+    LocalSecurityMiddleware,
+    token=API_TOKEN,
+    allow_dev_origins=not os.environ.get("COLLEGE_OS_FRONTEND_DIR"),
+)
 
 for r in (auth, setup, settings, classroom, gmail, events, reminders, hobbies, music, dashboard):
     app.include_router(r.router)

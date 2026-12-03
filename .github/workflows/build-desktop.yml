@@ -1,4 +1,4 @@
-name: Build Desktop Installers (macOS & Windows)
+name: Build Desktop Installers (macOS, Windows & Linux)
 
 on:
   workflow_dispatch:
@@ -12,10 +12,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-latest
+          # The Python backend is compiled natively, so each CPU type gets its own runner.
+          - os: macos-latest      # Apple silicon
+            platform: mac
+          - os: macos-13          # Intel Mac
             platform: mac
           - os: windows-latest
             platform: win
+          - os: ubuntu-22.04      # older glibc, so the AppImage runs on most distros
+            platform: linux
 
     runs-on: ${{ matrix.os }}
 
@@ -30,8 +35,8 @@ jobs:
         with:
           python-version: "3.13"
 
-      - name: Install Python dependencies & PyInstaller (macOS)
-        if: runner.os == 'macOS'
+      - name: Install Python dependencies & PyInstaller (macOS/Linux)
+        if: runner.os != 'Windows'
         run: |
           python -m venv backend/venv
           ./backend/venv/bin/pip install --upgrade pip
@@ -62,11 +67,19 @@ jobs:
           cd desktop
           npm run build:win
 
+      - name: Build Linux AppImage & deb
+        if: runner.os == 'Linux'
+        run: |
+          cd desktop
+          npm run build:linux
+
       - name: Upload Desktop Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: college-os-${{ matrix.platform }}
+          name: college-os-${{ matrix.platform }}-${{ runner.arch }}
           path: |
             desktop/dist/*.dmg
             desktop/dist/*.zip
             desktop/dist/*.exe
+            desktop/dist/*.AppImage
+            desktop/dist/*.deb

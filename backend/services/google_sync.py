@@ -1,15 +1,54 @@
 import re
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
 
-from services.google_auth import get_credentials
+from database import DATA_DIR
+from services import secure_store
+from services.google_auth import get_credentials, has_saved_login
 
 CACHE_TTL_SECONDS = 300
+# The last Google results are kept on disk, encrypted like the token, so the app can show
+# them the instant it opens and refresh in the background.
+CACHE_PATH = DATA_DIR / "google_cache.bin"
 _cache: Dict[str, Tuple[float, Any]] = {}
+_cache_loaded = False
+_cache_lock = threading.Lock()
+_persist_lock = threading.Lock()  # one writer at a time for the cache file
+
+
+def _ensure_cache_loaded() -> None:
+    global _cache_loaded
+    if _cache_loaded:
+        return
+    with _cache_lock:
+        if _cache_loaded:
+            return
+        try:
+            data = secure_store.read_json(CACHE_PATH)
+        except Exception:
+            data = None
+        if isinstance(data, dict):
+            for key, entry in data.items():
+                if isinstance(entry, list) and len(entry) == 2 and isinstance(entry[0], (int, float)):
+                    _cache.setdefault(key, (float(entry[0]), entry[1]))
+        # Marked loaded only once filled, so a second thread never reads a half-loaded cache.
+        _cache_loaded = True
+
+
+def _persist_cache() -> None:
+    with _persist_lock:
+        try:
+            with _cache_lock:
+                snapshot = {k: [ts, data] for k, (ts, data) in _cache.items()}
+            secure_store.write_json(CACHE_PATH, snapshot)
+        except Exception:
+            pass
 MAX_COURSES = 200
 MAX_COURSEWORK_PER_COURSE = 300
 
@@ -21,6 +60,7 @@ def set_gmail_preferences(query: Optional[str], domain: Optional[str]) -> None:
     """Personal mail filter: a Gmail search query, optionally limited to one sender domain."""
     _gmail_prefs["query"] = (query or "").strip() or DEFAULT_GMAIL_QUERY
     _gmail_prefs["domain"] = (domain or "").strip().lstrip("@")
+    _ensure_cache_loaded()
     _cache.pop("emails", None)
 
 
@@ -49,10 +89,24 @@ def _format_google_api_error(exc: HttpError, label: str) -> Tuple[str, Optional[
 
 
 def clear_google_cache() -> None:
-    _cache.clear()
+    """Forget all Google data, in memory and on disk (sign-out, account switch)."""
+    global _cache_loaded
+    with _cache_lock:
+        _cache.clear()
+        _cache_loaded = True
+    secure_store.delete(CACHE_PATH)
+
+
+def expire_google_cache() -> None:
+    """Keep the data for instant display but make the next normal load fetch fresh data."""
+    _ensure_cache_loaded()
+    with _cache_lock:
+        for key, (_ts, data) in list(_cache.items()):
+            _cache[key] = (0.0, data)
 
 
 def _get_cached(key: str, force_refresh: bool = False, allow_stale: bool = False) -> Optional[Any]:
+    _ensure_cache_loaded()
     if force_refresh or key not in _cache:
         return None
     ts, data = _cache[key]
@@ -62,7 +116,9 @@ def _get_cached(key: str, force_refresh: bool = False, allow_stale: bool = False
 
 
 def _set_cached(key: str, data: Any) -> Any:
+    _ensure_cache_loaded()
     _cache[key] = (time.time(), data)
+    _persist_cache()
     return data
 
 
@@ -103,13 +159,15 @@ def _paginate(request_fn, items_key: str, limit: int) -> List[Dict[str, Any]]:
 
 
 def get_courses(force_refresh: bool = False, allow_stale: bool = False) -> Dict[str, Any]:
-    creds = get_credentials()
-    if not creds:
+    if not has_saved_login():
         return {"connected": False, "courses": [], "error": None}
-
     cached = _get_cached("courses", force_refresh, allow_stale)
     if cached is not None:
         return {"connected": True, "courses": cached, "error": None}
+
+    creds = get_credentials()
+    if not creds:
+        return {"connected": False, "courses": [], "error": None}
 
     try:
         service = build("classroom", "v1", credentials=creds, cache_discovery=False)
@@ -139,7 +197,15 @@ def get_courses(force_refresh: bool = False, allow_stale: bool = False) -> Dict[
         return {"connected": True, "courses": [], "error": str(exc), "enable_url": None}
 
 
-def get_assignments(force_refresh: bool = False, allow_stale: bool = False) -> Dict[str, Any]:
+def get_assignments(
+    force_refresh: bool = False,
+    allow_stale: bool = False,
+    courses_res: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    if has_saved_login():
+        cached = _get_cached("assignments", force_refresh, allow_stale)
+        if cached is not None:
+            return cached
     creds = get_credentials()
     if not creds:
         return {
@@ -149,11 +215,8 @@ def get_assignments(force_refresh: bool = False, allow_stale: bool = False) -> D
             "error": None,
         }
 
-    cached = _get_cached("assignments", force_refresh, allow_stale)
-    if cached is not None:
-        return cached
-
-    courses_res = get_courses(force_refresh=force_refresh, allow_stale=allow_stale)
+    if courses_res is None:
+        courses_res = get_courses(force_refresh=force_refresh, allow_stale=allow_stale)
     if courses_res.get("error"):
         return {
             "connected": True,
@@ -168,9 +231,10 @@ def get_assignments(force_refresh: bool = False, allow_stale: bool = False) -> D
     all_assignments: List[Dict[str, Any]] = []
 
     try:
-        service = build("classroom", "v1", credentials=creds, cache_discovery=False)
-
-        for course in courses:
+        def fetch_course(course: Dict[str, Any]) -> List[Dict[str, Any]]:
+            # One client per worker thread: the HTTP client underneath is not thread-safe.
+            service = build("classroom", "v1", credentials=creds, cache_discovery=False)
+            all_assignments: List[Dict[str, Any]] = []
             cid = course["id"]
             cname = course["name"]
 
@@ -182,7 +246,7 @@ def get_assignments(force_refresh: bool = False, allow_stale: bool = False) -> D
                 MAX_COURSEWORK_PER_COURSE,
             )
             if not cw_items:
-                continue
+                return all_assignments
 
             sub_by_cw: Dict[str, Dict[str, Any]] = {}
             try:
@@ -234,6 +298,12 @@ def get_assignments(force_refresh: bool = False, allow_stale: bool = False) -> D
                         "is_upcoming": is_upcoming,
                     }
                 )
+            return all_assignments
+
+        # Courses are fetched side by side instead of one after another.
+        with ThreadPoolExecutor(max_workers=min(8, max(1, len(courses)))) as pool:
+            for chunk in pool.map(fetch_course, courses):
+                all_assignments.extend(chunk)
 
         # Sort: upcoming with due date first (earliest first), then past/no-due-date
         def sort_key(a: Dict[str, Any]):
@@ -279,13 +349,15 @@ def get_assignments(force_refresh: bool = False, allow_stale: bool = False) -> D
 
 
 def get_college_emails(force_refresh: bool = False, allow_stale: bool = False) -> Dict[str, Any]:
-    creds = get_credentials()
-    if not creds:
+    if not has_saved_login():
         return {"connected": False, "emails": [], "error": None}
-
     cached = _get_cached("emails", force_refresh, allow_stale)
     if cached is not None:
         return {"connected": True, "emails": cached, "error": None}
+
+    creds = get_credentials()
+    if not creds:
+        return {"connected": False, "emails": [], "error": None}
 
     try:
         service = build("gmail", "v1", credentials=creds, cache_discovery=False)
@@ -297,14 +369,14 @@ def get_college_emails(force_refresh: bool = False, allow_stale: bool = False) -
             .execute()
         )
         messages = resp.get("messages", [])
-        emails: List[Dict[str, Any]] = []
 
-        for msg in messages:
+        def fetch_message(msg: Dict[str, Any]) -> Optional[Dict[str, Any]]:
             msg_id = msg.get("id")
             if not msg_id:
-                continue
+                return None
+            svc = build("gmail", "v1", credentials=creds, cache_discovery=False)
             detail = (
-                service.users()
+                svc.users()
                 .messages()
                 .get(
                     userId="me",
@@ -328,7 +400,7 @@ def get_college_emails(force_refresh: bool = False, allow_stale: bool = False) -
                 except Exception:
                     pass
 
-            emails.append(
+            return (
                 {
                     "id": msg_id,
                     "thread_id": detail.get("threadId"),
@@ -340,6 +412,10 @@ def get_college_emails(force_refresh: bool = False, allow_stale: bool = False) -
                     "unread": "UNREAD" in detail.get("labelIds", []),
                 }
             )
+
+        # Message details are fetched side by side; order is kept.
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            emails: List[Dict[str, Any]] = [e for e in pool.map(fetch_message, messages) if e]
 
         _set_cached("emails", emails)
         return {"connected": True, "emails": emails, "error": None, "enable_url": None}

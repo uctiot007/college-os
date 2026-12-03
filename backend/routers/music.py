@@ -1,6 +1,6 @@
 from collections import Counter
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -19,7 +19,7 @@ router = APIRouter(prefix="/api/music", tags=["music"])
 
 
 class TrackPayload(BaseModel):
-    video_id: str = Field(..., min_length=1)
+    video_id: str = Field(..., pattern=r"^[A-Za-z0-9_-]{11}$")
     title: str = Field(..., min_length=1)
     artist: str = "YouTube Music"
     album: Optional[str] = ""
@@ -97,7 +97,7 @@ def music_search(
 
 
 @router.get("/collection/{browse_id}")
-def music_collection(browse_id: str):
+def music_collection(browse_id: str = Path(..., pattern=r"^[A-Za-z0-9_-]{2,80}$")):
     if browse_id.startswith("VL") and ytm_session.is_signed_in():
         authed = ytm_session.collection(browse_id)
         if authed is not None:
@@ -106,7 +106,7 @@ def music_collection(browse_id: str):
 
 
 @router.get("/radio/{video_id}")
-def music_radio(video_id: str):
+def music_radio(video_id: str = Path(..., pattern=r"^[A-Za-z0-9_-]{11}$")):
     return {"video_id": video_id, "tracks": get_radio_queue(video_id)}
 
 

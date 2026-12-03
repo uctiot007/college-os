@@ -1,16 +1,18 @@
 {
   "name": "college-os-desktop",
   "version": "2.0.0",
-  "description": "college-os Desktop Application (macOS & Windows)",
+  "description": "college-os desktop app (macOS, Windows and Linux)",
   "main": "main.js",
   "private": true,
   "scripts": {
-    "build:frontend": "cd ../frontend && DESKTOP_EXPORT=1 npm run build",
+    "build:frontend": "node scripts/build-frontend.mjs",
     "build:sidecar": "node scripts/build-sidecar.mjs",
     "build:mac": "npm run build:frontend && npm run build:sidecar && electron-builder --mac",
     "build:win": "npm run build:frontend && npm run build:sidecar && electron-builder --win",
     "start": "electron .",
-    "test": "node --test"
+    "test": "node --test",
+    "build:linux": "npm run build:frontend && npm run build:sidecar && electron-builder --linux",
+    "dist": "npm run build:frontend && npm run build:sidecar && electron-builder"
   },
   "devDependencies": {
     "electron": "^45.6.0",
@@ -60,9 +62,38 @@
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true
-    }
+    },
+    "asar": true,
+    "compression": "maximum",
+    "electronLanguages": [
+      "en-US"
+    ],
+    "electronFuses": {
+      "runAsNode": false,
+      "enableCookieEncryption": true,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true,
+      "loadBrowserProcessSpecificV8Snapshot": false,
+      "grantFileProtocolExtraPrivileges": false
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "category": "Office",
+      "maintainer": "college-os",
+      "synopsis": "Your college day in one place"
+    },
+    "publish": null
   },
   "dependencies": {
     "@ghostery/adblocker-electron": "^2.20.3"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/uctiot007/college-os.git"
   }
 }

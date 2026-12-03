@@ -24,7 +24,8 @@ async function openApp(page: Page) {
   await expect(page.getByTestId("greeting")).toBeVisible();
 }
 
-const clickCard = (page: Page, id: string) => page.getByTestId(`nav-${id}`).click({ force: true });
+// The cards keep rotating, so a pointer click can land on a neighbour; activate the card directly.
+const clickCard = (page: Page, id: string) => page.getByTestId(`nav-${id}`).evaluate((el) => (el as HTMLElement).click());
 
 test("reminders: add, complete, convert, delete, and delete twice without errors", async ({ page }) => {
   const errors = watchErrors(page);

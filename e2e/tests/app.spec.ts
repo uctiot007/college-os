@@ -15,7 +15,7 @@ async function openApp(page: Page, { firstRun = false } = {}) {
 }
 
 // Overview cards gently float, so Playwright's "stable element" wait never settles: force the click.
-const clickCard = (page: Page, id: string) => page.getByTestId(`nav-${id}`).click({ force: true });
+const clickCard = (page: Page, id: string) => page.getByTestId(`nav-${id}`).evaluate((el) => (el as HTMLElement).click());
 
 async function dismissSetupIfOpen(page: Page) {
   const wizard = page.getByTestId("setup-wizard");

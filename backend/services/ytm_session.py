@@ -12,6 +12,7 @@ except to music.youtube.com.
 from __future__ import annotations
 
 import hashlib
+import re
 import threading
 import time
 from typing import Any, Dict, List, Optional
@@ -62,9 +63,19 @@ def parse_cookie_header(raw: str) -> Dict[str, str]:
     return jar
 
 
+_COOKIE_TOKEN = re.compile(r"^[A-Za-z0-9!#$%&'*+\-.^_`|~]+$")
+_COOKIE_VALUE = re.compile(r"^[\x21\x23-\x2B\x2D-\x3A\x3C-\x5B\x5D-\x7E]+$")
+
+
 def clean_cookie(raw: str) -> str:
     jar = parse_cookie_header(raw)
-    kept = {k: v for k, v in jar.items() if k.startswith(_KEEP_PREFIXES)}
+    # Only well-formed cookie names and values: no line breaks or other characters that could
+    # smuggle extra headers into the request to Google.
+    kept = {
+        k: v
+        for k, v in jar.items()
+        if k.startswith(_KEEP_PREFIXES) and _COOKIE_TOKEN.match(k) and _COOKIE_VALUE.match(v)
+    }
     return "; ".join(f"{k}={v}" for k, v in sorted(kept.items()))
 
 
@@ -213,7 +224,8 @@ def sign_in(raw_cookie: str) -> Dict[str, Any]:
     except SessionExpired:
         return {"ok": False, "message": "YouTube Music did not accept that sign-in. Try again."}
     except Exception as exc:  # network etc.
-        return {"ok": False, "message": f"Could not reach YouTube Music: {exc}"}
+        # Name the kind of failure only: the exception text can contain the cookie itself.
+        return {"ok": False, "message": f"Could not reach YouTube Music ({type(exc).__name__}). Check your connection and try again."}
     info = parse_account_menu(data)
     if not info["account_name"]:
         return {"ok": False, "message": "That cookie is not signed in to YouTube Music."}
@@ -322,7 +334,7 @@ def fetch_library(force_refresh: bool = False, cached_only: bool = False) -> Dic
         _last_error = str(exc)
         return {"yt_playlists": [], "yt_likes": [], "error": _last_error}
     except Exception as exc:
-        _last_error = f"YouTube Music library failed to load: {exc}"
+        _last_error = f"YouTube Music library failed to load ({type(exc).__name__})."
         return {"yt_playlists": [], "yt_likes": [], "error": _last_error}
 
 

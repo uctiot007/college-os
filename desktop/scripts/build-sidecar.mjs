@@ -37,12 +37,26 @@ if (fs.existsSync(srcApiDir)) {
   );
 }
 
+const sitePackages = execFileSync(pythonBin, ["-c", "import googleapiclient, os; print(os.path.dirname(googleapiclient.__file__))"])
+  .toString()
+  .trim();
+const discoveryDocs = ["classroom.v1.json", "gmail.v1.json"].map((f) =>
+  path.join(sitePackages, "discovery_cache", "documents", f)
+);
+for (const doc of discoveryDocs) {
+  if (!fs.existsSync(doc)) throw new Error(`Missing Google discovery document ${doc}`);
+}
+// Clear any older one-file build so it isn't shipped by mistake.
+fs.rmSync(path.join(sidecarDir, isWin ? "college-os-backend.exe" : "college-os-backend"), { recursive: true, force: true });
+
 const args = [
   "-m",
   "PyInstaller",
   "--noconfirm",
   "--clean",
-  "--onefile",
+  // A folder build starts instantly; a one-file build unpacks itself to a temp folder on
+  // every launch, which costs seconds.
+  "--onedir",
   "--name",
   "college-os-backend",
   "--distpath",
@@ -65,8 +79,8 @@ const args = [
   "sqlalchemy",
   "--collect-submodules",
   "googleapiclient",
-  "--collect-all",
-  "googleapiclient",
+  // Only the two Google APIs the app calls. The full discovery cache is over 100 MB.
+  ...discoveryDocs.flatMap((doc) => ["--add-data", `${doc}${path.delimiter}googleapiclient/discovery_cache/documents`]),
   "--collect-submodules",
   "google_auth_oauthlib",
   "--hidden-import",
@@ -111,9 +125,16 @@ const args = [
   "security",
   "--collect-submodules",
   "cryptography",
+  ...["tkinter", "IPython", "pytest", "lib2to3"].flatMap((m) => ["--exclude-module", m]),
   path.join(backendDir, "desktop_entry.py"),
 ];
 
 console.log(`Building PyInstaller sidecar for ${process.platform}...`);
 execFileSync(pythonBin, args, { stdio: "inherit", cwd: backendDir });
+// PyInstaller's stock googleapiclient hook still copies every discovery document; keep only ours.
+const docsDir = path.join(sidecarDir, "college-os-backend", "_internal", "googleapiclient", "discovery_cache", "documents");
+if (fs.existsSync(docsDir)) {
+  const keep = new Set(discoveryDocs.map((d) => path.basename(d)));
+  for (const f of fs.readdirSync(docsDir)) if (!keep.has(f)) fs.rmSync(path.join(docsDir, f), { force: true });
+}
 console.log(`Sidecar built in ${sidecarDir}`);

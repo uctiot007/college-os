@@ -54,7 +54,13 @@ page. "Open in Classroom" on an assignment opens that assignment directly.
   Old plaintext `token.json` files are migrated automatically.
 - Electron: `sandbox`, `contextIsolation`, no Node in the renderer, navigation and popups locked to
   the app (external `https` links open in your browser), camera/mic/location permissions denied,
-  single instance, DevTools off in packaged builds.
+  single instance, DevTools off in packaged builds. Electron fuses turn off `RunAsNode`,
+  `NODE_OPTIONS` and `--inspect`, and the app only loads its own integrity-checked `app.asar`.
+- Requests over 1 MB (or chunked uploads) are refused, the Next.js dev-server origin is not trusted
+  in the desktop app, YouTube ids are validated, pasted cookies are reduced to well-formed values and
+  never echoed back in errors, and the backend exits by itself if the app is killed.
+- The last Classroom and Gmail results are cached encrypted on disk so the app opens instantly
+  signed in; the cache and the saved address are deleted on sign-out.
 - **Shield**: Brave-style network blocking using EasyList/EasyPrivacy-based lists (Ghostery's
   open-source engine), cached for offline use, with a built-in fallback list. Toggle it in
   Settings → Privacy. Note: YouTube's terms don't allow blocking ads in its embedded player.
@@ -97,9 +103,8 @@ COLLEGE_OS_PORT=8000 ./venv/bin/python desktop_entry.py   # writes backend/.api_
 cd frontend && npm ci
 NEXT_PUBLIC_COLLEGE_OS_TOKEN=$(cat ../backend/.api_token) npm run dev
 
-# desktop app (uses backend/venv and frontend/out)
-cd frontend && DESKTOP_EXPORT=1 npm run build
-cd ../desktop && npm ci && npm start
+# desktop app (uses backend/venv and frontend/out); works the same on macOS, Windows and Linux
+cd desktop && npm ci && npm run build:frontend && npm start
 ```
 
 Set `COLLEGE_OS_DEMO_DATA=1` to start a fresh data folder with sample events, hobbies and playlists.
@@ -114,5 +119,7 @@ xvfb-run -a npx playwright test -c playwright.electron.config.ts   # Electron (L
 
 ### Building installers
 
-`cd desktop && npm run build:mac` (or `build:win`). CI builds both on tags `v*`. Installers do not bundle
+`cd desktop && npm run build:mac` (or `build:win`, `build:linux`). Each build targets the CPU of the
+machine it runs on, because the Python backend is compiled natively. CI builds macOS (Apple silicon
+and Intel), Windows and Linux (AppImage and .deb) on tags `v*`. Installers do not bundle
 any Google client; each user adds their own in the app.
