@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-classroom-open"
+description = "Enables the classroom_open command without any pre-configured scope."
+commands.allow = ["classroom_open"]
+
+[[permission]]
+identifier = "deny-classroom-open"
+description = "Denies the classroom_open command without any pre-configured scope."
+commands.deny = ["classroom_open"]

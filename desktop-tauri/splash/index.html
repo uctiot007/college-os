@@ -1,0 +1,18 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'" />
+    <title>college-os</title>
+    <!-- Shown the instant the app opens, while the local backend starts. No drag region here:
+         Tauri's drag regions are a JS mousedown handler per page (data-tauri-drag-region), so
+         nothing carries over to the app page the way Electron's native regions did. -->
+    <style>
+      html,body{margin:0;height:100%;background:#141617;color:#e8e6e1;font:12px ui-monospace,Menlo,Consolas,monospace}
+      body{display:flex;align-items:center;justify-content:center;letter-spacing:.3em}
+      i{display:inline-block;width:6px;height:6px;margin-right:10px;border-radius:50%;background:#ff5a36;animation:p 1s ease-in-out infinite}
+      @keyframes p{50%{opacity:.25}}
+    </style>
+  </head>
+  <body><i></i>COLLEGE-OS</body>
+</html>

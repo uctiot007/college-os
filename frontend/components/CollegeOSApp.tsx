@@ -532,7 +532,9 @@ function CollegeOSShell() {
       {/* macOS desktop app: the window has no title bar, so this empty strip above the content is
           where you drag the window, clear of the traffic-light buttons. Nothing clickable sits
           under it, so it can't swallow clicks or scrolls. */}
-      {macDesktop && <div className="cos-titlebar" aria-hidden data-testid="titlebar" />}
+      {/* Electron drags by the CSS app-region; the Tauri shell by data-tauri-drag-region (a mousedown
+          handler on this element only, so it can never cover the page). */}
+      {macDesktop && <div className="cos-titlebar" aria-hidden data-testid="titlebar" data-tauri-drag-region />}
       {backendError && (
         <div className="relative z-10 mb-3 flex items-center justify-between rounded-xl border border-cos-accent/50 bg-cos-accent/15 px-4 py-2 font-mono-tech text-xs text-cos-accent">
           <span>BACKEND OFFLINE // {backendError}</span>

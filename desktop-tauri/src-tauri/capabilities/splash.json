@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "splash",
+  "description": "The bundled splash page needs no IPC. The app page's access is granted at runtime in lib.rs, once the backend's port is known.",
+  "windows": ["main"],
+  "permissions": []
+}
