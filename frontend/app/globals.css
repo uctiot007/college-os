@@ -167,3 +167,86 @@ body {
 
 /* Lyrics preview: the active line is inked in, upcoming lines fade out. */
 .cos-lyric-line { transition: opacity 0.4s ease, transform 0.4s ease, color 0.4s ease; }
+
+/* ======================================================================================
+   EXPERIMENT: Terminal style (Settings → Appearance: UI Style).
+   A blend of a minimal monochrome phone OS (dot-matrix type, one red accent) and a market
+   data terminal (pure black, amber data, dense square panels, hairline rules).
+   Everything lives under [data-cos-style="terminal"], so "Classic" turns it all off.
+   ====================================================================================== */
+[data-cos-style="terminal"] body {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+}
+
+/* Background: a dim, tight dot field, like an unlit LED panel. */
+[data-cos-style="terminal"] .dot-matrix-bg {
+  background-image: radial-gradient(color-mix(in srgb, var(--cos-muted) 22%, transparent) 0.8px, transparent 0.9px);
+  background-size: 10px 10px;
+}
+[data-cos-style="terminal"][data-cos-bg="grid"] .dot-matrix-bg {
+  background-image:
+    linear-gradient(color-mix(in srgb, var(--cos-muted) 9%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--cos-muted) 9%, transparent) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+[data-cos-style="terminal"][data-cos-bg="plain"] .dot-matrix-bg { background-image: none; }
+
+/* Panels: flat black, a grey hairline, and small corner ticks instead of a full frame accent. */
+[data-cos-style="terminal"] .dot-matrix-surface {
+  --tick: color-mix(in srgb, var(--cos-fg) 70%, transparent);
+  background-color: var(--cos-surface);
+  background-image:
+    linear-gradient(var(--tick), var(--tick)), linear-gradient(var(--tick), var(--tick)),
+    linear-gradient(var(--tick), var(--tick)), linear-gradient(var(--tick), var(--tick)),
+    linear-gradient(var(--tick), var(--tick)), linear-gradient(var(--tick), var(--tick)),
+    linear-gradient(var(--tick), var(--tick)), linear-gradient(var(--tick), var(--tick));
+  background-repeat: no-repeat;
+  background-size: 8px 1px, 1px 8px, 8px 1px, 1px 8px, 8px 1px, 1px 8px, 8px 1px, 1px 8px;
+  background-position:
+    left top, left top, right top, right top,
+    left bottom, left bottom, right bottom, right bottom;
+  border: 1px solid color-mix(in srgb, var(--cos-muted) 28%, transparent);
+}
+[data-cos-style="terminal"] .dot-matrix-surface:hover {
+  border-color: color-mix(in srgb, var(--cos-fg) 45%, transparent);
+}
+
+/* Square everything: panels, inputs and buttons. Small round status dots stay round. */
+[data-cos-style="terminal"] .rounded-3xl,
+[data-cos-style="terminal"] .rounded-2xl,
+[data-cos-style="terminal"] .rounded-xl,
+[data-cos-style="terminal"] .rounded-lg,
+[data-cos-style="terminal"] .rounded-md,
+[data-cos-style="terminal"] .rounded { border-radius: 0; }
+[data-cos-style="terminal"] button.rounded-full,
+[data-cos-style="terminal"] a.rounded-full,
+[data-cos-style="terminal"] input.rounded-full,
+[data-cos-style="terminal"] .rounded-full.border,
+[data-cos-style="terminal"] .rounded-full[class*="px-"] { border-radius: 2px; }
+
+/* Panels sit still on a terminal. */
+[data-cos-style="terminal"] .cos-float { animation: none; }
+[data-cos-style="terminal"] .cos-tilt { transition: border-color 0.15s ease; }
+
+/* Type: dot-matrix headings in caps, dense mono labels. */
+[data-cos-style="terminal"] .font-dot {
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+[data-cos-style="terminal"] .font-mono-tech { letter-spacing: 0.08em; }
+[data-cos-style="terminal"] .text-cos-muted { color: var(--cos-muted); }
+
+/* Status dots: square pixels. */
+[data-cos-style="terminal"] .glyph-dot { border-radius: 0; width: 4px; height: 4px; }
+
+/* Hard-edged blink, like a cursor. */
+[data-cos-style="terminal"] .pulse-accent { animation: cos-term-blink 1.1s steps(1, end) infinite; }
+@keyframes cos-term-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.2; }
+}
+
+[data-cos-style="terminal"] .slim-scroll::-webkit-scrollbar-thumb { border-radius: 0; }
+[data-cos-style="terminal"] ::selection { background: var(--cos-fg); color: #000; }

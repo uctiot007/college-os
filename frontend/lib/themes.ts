@@ -14,8 +14,15 @@ export interface ColorTheme {
   };
 }
 
-/** Built-in colour themes. The first is the original college-os palette. */
+/** Built-in colour themes. THEMES[1] is the original college-os palette. */
 export const THEMES: ColorTheme[] = [
+  {
+    id: "terminal",
+    label: "Terminal",
+    description: "Experimental: amber data on pure black, grey labels, a single red alert accent.",
+    scheme: "dark",
+    colors: { bg: "#000000", surface: "#070707", surface2: "#101010", fg: "#ffb53d", muted: "#8a8a8a", accent: "#ff2a2a", accentHi: "#ff5252" },
+  },
   {
     id: "nothing-ember",
     label: "Nothing Ember",
@@ -68,7 +75,7 @@ export const THEMES: ColorTheme[] = [
 ];
 
 export function getTheme(id: string): ColorTheme {
-  return THEMES.find((t) => t.id === id) ?? THEMES[0];
+  return THEMES.find((t) => t.id === id) ?? THEMES[1];
 }
 
 const HEX = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;

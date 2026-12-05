@@ -81,7 +81,9 @@ function CollegeOSShell() {
   const graphNodes = getSetting<string[]>("overview.graphNodes");
   const graphLabels = getSetting<"smart" | "all" | "hover">("overview.graphLabels");
   const showTicker = getSetting<boolean>("overview.showTicker");
-  const tiltOn = motionSetting === "full";
+  const uiStyle = getSetting<string>("workbench.uiStyle");
+  // Terminal style keeps panels still: no 3D lean.
+  const tiltOn = motionSetting === "full" && uiStyle !== "terminal";
 
   const openSettings = useCallback((query = "") => {
     setSettingsQuery(query);

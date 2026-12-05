@@ -34,8 +34,20 @@ export const SETTINGS: SettingDef[] = [
     description: "The colour theme for the whole app. Try Cmd/Ctrl+K → \"Color Theme\" to preview live.",
     category: "Appearance",
     type: "enum",
-    default: "nothing-ember",
+    default: "terminal",
     options: THEMES.map((t) => ({ value: t.id, label: t.label })),
+  },
+  {
+    key: "workbench.uiStyle",
+    title: "UI Style",
+    description: "Terminal is the experimental dense, square-edged, data-first look. Classic is the original rounded cards.",
+    category: "Appearance",
+    type: "enum",
+    default: "terminal",
+    options: [
+      { value: "terminal", label: "Terminal" },
+      { value: "classic", label: "Classic" },
+    ],
   },
   {
     key: "workbench.accentColor",

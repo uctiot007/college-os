@@ -32,6 +32,9 @@ function loadStored(): SettingsState {
       const clean = def ? coerce(def, v) : undefined;
       if (clean !== undefined) out[k] = clean;
     }
+    // Settings saved before the Terminal style existed: switch them over once, so the new
+    // look shows up. Picking another theme or "Classic" afterwards sticks.
+    if (!("workbench.uiStyle" in parsed)) out["workbench.colorTheme"] = DEFAULT_SETTINGS["workbench.colorTheme"];
     return out;
   } catch {
     return { ...DEFAULT_SETTINGS };
@@ -66,6 +69,7 @@ export function applySettingsToDocument(settings: SettingsState, themeOverride?:
   root.dataset.cosMotion = String(settings["workbench.motion"]);
   root.dataset.cosCorners = String(settings["workbench.cornerStyle"]);
   root.dataset.cosDensity = String(settings["workbench.density"]);
+  root.dataset.cosStyle = String(settings["workbench.uiStyle"]);
 }
 
 export function SettingsProvider({ children }: { children: React.ReactNode }) {
