@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, Clock, MapPin, Plus, Trash2, X } from "lucide-react";
 import type { AssignmentItem, CalendarEvent, ReminderItem } from "@/lib/types";
+import { WeekTimeGrid } from "./WeekTimeGrid";
 
 interface CalendarWidgetProps {
   today: string;
@@ -241,8 +242,18 @@ export function CalendarWidget({
         <div
           tabIndex={0}
           onKeyDown={handleGridKeyDown}
-          className="md:col-span-7 flex flex-col min-h-0 outline-none"
+          className={`${gridMode === "week" ? "md:col-span-8" : "md:col-span-7"} flex flex-col min-h-0 outline-none`}
         >
+          {gridMode === "week" ? (
+            <WeekTimeGrid
+              days={cells}
+              today={today}
+              selectedDate={selectedDate}
+              itemsByDate={itemsByDate}
+              onSelectDate={setSelectedDate}
+            />
+          ) : (
+            <>
           <div className="grid grid-cols-7 gap-1 pb-1.5 text-center font-mono-tech text-[10px] tracking-widest text-cos-muted">
             {WEEKDAYS.map((day) => (
               <div key={day}>{day}</div>
@@ -250,9 +261,7 @@ export function CalendarWidget({
           </div>
 
           <div
-            className={`grid grid-cols-7 gap-1 flex-1 ${
-              gridMode === "week" ? "items-start" : "grid-rows-6"
-            }`}
+            className="grid grid-cols-7 grid-rows-6 gap-1 flex-1"
           >
             {cells.map(({ date, key, inCurrentMonth }) => {
               const dayItems = itemsByDate.get(key);
@@ -267,9 +276,7 @@ export function CalendarWidget({
                   key={key}
                   type="button"
                   onClick={() => setSelectedDate(key)}
-                  className={`group relative flex flex-col items-center justify-between rounded-xl border p-1.5 transition-all ${
-                    gridMode === "week" ? "h-24" : "min-h-[42px]"
-                  } ${
+                  className={`group relative flex flex-col items-center justify-between rounded-xl border p-1.5 transition-all min-h-[42px] ${
                     isSelected
                       ? "border-cos-fg bg-cos-fg/12"
                       : isToday
@@ -314,6 +321,9 @@ export function CalendarWidget({
             })}
           </div>
 
+            </>
+          )}
+
           <div className="mt-2 flex items-center gap-4 font-mono-tech text-[10px] text-cos-muted">
             <span className="flex items-center gap-1.5">
               <span className="h-1.5 w-1.5 rounded-full bg-cos-accent" />
@@ -331,7 +341,7 @@ export function CalendarWidget({
         </div>
 
         {/* Selected Date Agenda & Inline + Add Event */}
-        <div className="md:col-span-5 flex flex-col min-h-0 rounded-xl border border-cos-fg/12 bg-cos-bg/65 p-3">
+        <div className={`${gridMode === "week" ? "md:col-span-4" : "md:col-span-5"} flex flex-col min-h-0 rounded-xl border border-cos-fg/12 bg-cos-bg/65 p-3`}>
           <div className="flex items-center justify-between gap-2 pb-1">
             <div>
               <div className="font-dot text-base text-cos-fg">
