@@ -11,6 +11,7 @@ first one found on this computer is used; COLLEGE_OS_JS_RUNTIME=<name>:<path> ov
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import threading
 import time
@@ -21,6 +22,7 @@ from urllib.parse import parse_qs, urlparse
 import requests
 
 _cache: dict[str, dict] = {}
+CHUNK_BYTES = 4 * 1024 * 1024
 _lock = threading.Lock()
 _runtimes: Optional[dict] = None
 
@@ -114,14 +116,141 @@ def audio_format(fallback: bool = False) -> str:
     """AAC/m4a first: every webview plays it (the Mac's WebKit is picky about webm), and it's
     the format YouTube serves fastest. The retry swaps the order, so it genuinely asks YouTube
     for something else. (Same idea as Noir, MIT.)"""
-    containers = ("webm", "m4a") if fallback else ("m4a", "webm")
+    # AAC (m4a) plays in every webview, the Mac's WebKit included; Opus/webm doesn't on older Macs.
+    containers = ("[ext=webm]", "[ext=m4a]") if fallback else ("[ext=m4a]", "[acodec^=mp4a]", "[ext=webm]")
     # Plain https files only: some songs also come as HLS playlists or DASH fragments, which a
-    # plain <audio> element behind the local proxy can't open ("Couldn't play this song's audio").
+    # plain <audio> element behind the local proxy can't open.
     plain = "[protocol=https]"
     return "/".join(
-        [f"bestaudio[ext={c}]{plain}" for c in containers]
+        [f"bestaudio{c}{plain}" for c in containers]
         + [f"bestaudio{plain}", f"best{plain}[vcodec!=none][height<=360]", "bestaudio"]
     )
+
+
+# For the download backup: any format and any protocol (yt-dlp joins HLS/DASH pieces itself),
+# AAC first because it plays everywhere.
+DOWNLOAD_FORMAT = "/".join(
+    [
+        "bestaudio[ext=m4a]",
+        "bestaudio[acodec^=mp4a]",
+        "best[ext=mp4][vcodec!=none][height<=360]",
+        "bestaudio[ext=mp3]",
+        "bestaudio[ext=webm]",
+        "bestaudio",
+        "best[height<=480]",
+        "best",
+    ]
+)
+DOWNLOAD_MAX_BYTES = 80 * 1024 * 1024
+DOWNLOAD_KEEP_BYTES = 400 * 1024 * 1024
+_MIME_BY_EXT = {
+    "m4a": "audio/mp4",
+    "mp4": "video/mp4",
+    "aac": "audio/aac",
+    "mp3": "audio/mpeg",
+    "webm": "audio/webm",
+    "weba": "audio/webm",
+    "opus": "audio/ogg",
+    "ogg": "audio/ogg",
+    "oga": "audio/ogg",
+    "wav": "audio/wav",
+    "flac": "audio/flac",
+    "ts": "video/mp2t",
+    "3gp": "video/3gpp",
+}
+
+
+def mime_for(path: Path) -> str:
+    return _MIME_BY_EXT.get(path.suffix.lstrip(".").lower(), "application/octet-stream")
+
+
+def _downloads_dir() -> Path:
+    path = _cache_dir().parent / "song-cache"
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def _downloaded(video_id: str) -> Optional[Path]:
+    for p in _downloads_dir().glob(f"{video_id}.*"):
+        if p.suffix not in (".part", ".ytdl", ".temp") and p.is_file() and p.stat().st_size > 0:
+            return p
+    return None
+
+
+def _trim_downloads() -> None:
+    files = sorted(
+        (p for p in _downloads_dir().iterdir() if p.is_file()),
+        key=lambda p: p.stat().st_mtime,
+        reverse=True,
+    )
+    total = 0
+    for p in files:
+        total += p.stat().st_size
+        if total > DOWNLOAD_KEEP_BYTES:
+            try:
+                p.unlink()
+            except OSError:
+                pass
+
+
+_download_locks: dict[str, threading.Lock] = {}
+
+
+def download(video_id: str) -> Path:
+    """The backup when the player can't open a streamed format: yt-dlp fetches the whole song
+    (whatever its format or protocol) into a local cache, and the app plays the saved file.
+    This is how Noir plays everything."""
+    with _lock:
+        lock = _download_locks.setdefault(video_id, threading.Lock())
+    with lock:
+        hit = _downloaded(video_id)
+        if hit:
+            os.utime(hit)
+            return hit
+        try:
+            import yt_dlp
+        except ImportError as exc:  # pragma: no cover
+            raise StreamError("Direct playback isn't available in this build.") from exc
+        cookie = _signed_in_cookie()
+        last_exc: Optional[Exception] = None
+        for use_cookie in ([False, True] if cookie else [False]):
+            cookiefile = _write_cookie_file(cookie) if (use_cookie and cookie) else None
+            opts = {
+                "quiet": True,
+                "no_warnings": True,
+                "noprogress": True,
+                "noplaylist": True,
+                "cachedir": str(_cache_dir()),
+                "format": DOWNLOAD_FORMAT,
+                "js_runtimes": js_runtimes() or {"deno": {}},
+                "socket_timeout": 18,
+                "retries": 3,
+                "fragment_retries": 3,
+                "extractor_retries": 2,
+                "concurrent_fragment_downloads": 4,
+                "max_filesize": DOWNLOAD_MAX_BYTES,
+                "outtmpl": str(_downloads_dir() / f"{video_id}.%(ext)s"),
+                "overwrites": True,
+                "logger": _SilentLogger(),
+            }
+            if cookiefile:
+                opts["cookiefile"] = cookiefile
+            try:
+                with yt_dlp.YoutubeDL(opts) as ydl:
+                    ydl.extract_info(f"https://music.youtube.com/watch?v={video_id}", download=True)
+                hit = _downloaded(video_id)
+                if hit:
+                    _trim_downloads()
+                    return hit
+            except Exception as exc:
+                last_exc = exc
+            finally:
+                if cookiefile:
+                    try:
+                        os.remove(cookiefile)
+                    except OSError:
+                        pass
+        raise StreamError(_friendly(last_exc) if last_exc else "Couldn't download this song from YouTube.")
 
 
 def _cache_dir() -> Path:
@@ -326,8 +455,14 @@ def open_stream(video_id: str, range_header: Optional[str], alt: bool = False):
     """Open the upstream audio, passing the player's Range through so seeking works."""
     entry = resolve(video_id, alt)
     headers = dict(entry["headers"])
-    if range_header and range_header.startswith("bytes=") and len(range_header) < 64:
-        headers["Range"] = range_header
+    if range_header and len(range_header) < 64:
+        m = re.fullmatch(r"bytes=(\d+)-(\d*)", range_header.strip())
+        if m:
+            start = int(m.group(1))
+            end = int(m.group(2)) if m.group(2) else start + CHUNK_BYTES - 1
+            # YouTube refuses or throttles open-ended requests for whole files, so ask in
+            # pieces; the player simply asks for the next piece.
+            headers["Range"] = f"bytes={start}-{min(end, start + CHUNK_BYTES - 1)}"
     resp = requests.get(entry["url"], headers=headers, stream=True, timeout=(10, 30), allow_redirects=False)
     if resp.status_code in (403, 410):
         # The link expired or was refused: resolve again once.

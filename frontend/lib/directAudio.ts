@@ -85,6 +85,11 @@ export class DirectAudioPlayer {
       this.audio.volume = Math.max(0, Math.min(1, volume0to100 / 100));
       this.audio.playbackRate = rate;
       if (startSeconds > 0) this.audio.currentTime = startSeconds;
+      // A stream that never starts gets the backup too.
+      const stuckToken = token;
+      window.setTimeout(() => {
+        if (stuckToken === this.loadToken && !this.started && this.retry) this.retry();
+      }, 12000);
       await this.audio.play();
     } catch (err) {
       if (token !== this.loadToken) return;
@@ -94,7 +99,9 @@ export class DirectAudioPlayer {
         return;
       }
       if (e?.name === "AbortError") return; // replaced by a newer load
-      if (!e?.detail && this.retry) return this.retry(); // the format, not the song: try another
+      // Whatever went wrong with the stream (no plain file, a format this player can't open,
+      // YouTube refusing the stream), the backup downloads the whole song in any format.
+      if (this.retry) return this.retry();
       const code = this.audio.error?.code;
       this.onError(
         e?.detail ||

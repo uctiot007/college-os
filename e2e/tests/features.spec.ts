@@ -219,7 +219,7 @@ test("music: waveform rests until YouTube really plays, shows a loading wave, an
   );
   await page.route("**/api/music/lyrics**", (route) => route.fulfill({ json: { source: null, plain: "", synced: [] } }));
   // The direct stream fails here, so YouTube's player takes over as the backup.
-  await page.route("**/api/music/stream/*/prepare", (route) => route.fulfill({ status: 502, json: { detail: "Couldn't reach YouTube." } }));
+  await page.route("**/api/music/stream/*/prepare**", (route) => route.fulfill({ status: 502, json: { detail: "Couldn't reach YouTube." } }));
   await openApp(page);
   await page.getByTestId("nav-music").evaluate((el) => (el as HTMLElement).click());
   await page.getByText("Song 1").first().click();
@@ -275,7 +275,7 @@ test("music: songs stream directly (even ones the uploader blocks from embeds), 
     })
   );
   await page.route("**/api/music/lyrics**", (route) => route.fulfill({ json: { source: null, plain: "", synced: [] } }));
-  await page.route("**/api/music/stream/*/prepare", (route) => {
+  await page.route("**/api/music/stream/*/prepare**", (route) => {
     const id = route.request().url().split("/stream/")[1].split("/")[0];
     prepared.push(id);
     if (failNext) return route.fulfill({ status: 502, json: { detail: "This song is unavailable." } });
@@ -288,7 +288,7 @@ test("music: songs stream directly (even ones the uploader blocks from embeds), 
   await openApp(page);
   await page.getByTestId("nav-music").evaluate((el) => (el as HTMLElement).click());
 
-  // First try: the direct stream fails, YouTube's player is tried, and it refuses too.
+  // First try: the stream fails, the download backup fails, YouTube's player is tried and refuses too.
   await page.getByText("Blocked 1").first().click();
   await expect.poll(() => prepared).toContain("blockedsong");
   await expect.poll(() => page.evaluate(() => (window as any).__yt.loaded)).toContain("blockedsong");
@@ -300,7 +300,7 @@ test("music: songs stream directly (even ones the uploader blocks from embeds), 
   // Second try: the direct stream works, and the song plays without the YouTube player.
   failNext = false;
   await page.getByRole("button", { name: "Play" }).first().click(); // Play after an error retries
-  await expect.poll(() => prepared.length).toBe(2);
+  await expect.poll(() => prepared.length).toBe(3); // stream, download backup, then the retry
   await expect.poll(() => streamed.length).toBeGreaterThan(0);
   await expect(viz).toHaveAttribute("data-mode", "playing");
   await expect(page.getByTestId("playback-error")).toHaveCount(0);
