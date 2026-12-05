@@ -17,23 +17,12 @@ import type {
   SetupStatus,
 } from "./types";
 
-export interface ShieldStatus {
-  enabled: boolean;
-  mode: "lists" | "fallback" | "off";
-  blockedCount: number;
-  recent: string[];
-}
-
 declare global {
   interface Window {
     collegeOSDesktop?: {
       isDesktop: boolean;
       platform: string;
       getApiToken: () => Promise<string>;
-      shield?: {
-        status: () => Promise<ShieldStatus>;
-        setEnabled: (enabled: boolean) => Promise<ShieldStatus>;
-      };
       openExternal?: (url: string) => Promise<void>;
       classroom?: {
         open: (url?: string) => Promise<import("@/components/ClassroomLauncher").ClassroomOpenResult>;
@@ -46,7 +35,7 @@ let tokenPromise: Promise<string> | null = null;
 
 /**
  * The local backend requires a per-launch session token on every call.
- * Desktop: the Electron shell hands it over through the preload bridge.
+ * Desktop: the Tauri shell hands it over through its bridge script.
  * Dev (next dev): set NEXT_PUBLIC_COLLEGE_OS_TOKEN to the value in backend/.api_token.
  */
 function getApiToken(): Promise<string> {

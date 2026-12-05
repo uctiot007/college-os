@@ -121,14 +121,6 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
     return () => window.clearTimeout(t);
   }, [mailQuery, mailDomain]);
 
-  // Shield lives in the desktop shell.
-  const shieldOn = settings["privacy.shield"] as boolean;
-  useEffect(() => {
-    if (!loaded.current) return;
-    const bridge = typeof window !== "undefined" ? window.collegeOSDesktop : undefined;
-    void bridge?.shield?.setEnabled(shieldOn).catch(() => {});
-  }, [shieldOn]);
-
   const set = useCallback((key: string, value: SettingValue) => {
     const def = getDef(key);
     if (!def) return;

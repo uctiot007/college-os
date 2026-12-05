@@ -535,7 +535,7 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
       setPlaybackError(
         ytReadyRef.current
           ? "This track didn't start. Check your internet connection or try another track."
-          : "The YouTube player couldn't load. Check your internet connection, or turn Shield off in Settings and try again."
+          : "The YouTube player couldn't load. Check your internet connection and try again."
       );
       setPlaybackState("error");
       setIsPlaying(false);

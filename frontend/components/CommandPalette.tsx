@@ -15,7 +15,6 @@ import {
   Play,
   Search,
   Settings2,
-  Shield,
   Sparkles,
   Type,
 } from "lucide-react";
@@ -178,13 +177,6 @@ export function CommandPalette({
         hint: "FONT",
         icon: Type,
         run: () => onOpenSettings("font"),
-      },
-      {
-        id: "pref-shield",
-        label: `Shield: Turn ${get<boolean>("privacy.shield") ? "Off" : "On"} Ad & Tracker Blocking`,
-        hint: "PRIVACY",
-        icon: Shield,
-        run: () => set("privacy.shield", !get<boolean>("privacy.shield")),
       },
       {
         id: "setup-accounts",

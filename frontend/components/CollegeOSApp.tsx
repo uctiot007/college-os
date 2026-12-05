@@ -12,7 +12,6 @@ import {
   Disc3,
   RefreshCw,
   Settings2,
-  Shield,
 } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import type {
@@ -89,7 +88,6 @@ function CollegeOSShell() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsQuery, setSettingsQuery] = useState("");
   const [setupOpen, setSetupOpen] = useState(false);
-  const [shieldBlocked, setShieldBlocked] = useState<number | null>(null);
   const { get: getSetting } = useSettings();
   const layout = getSetting<string>("overview.layout");
   const motionSetting = getSetting<"full" | "reduced" | "off">("workbench.motion");
@@ -211,24 +209,6 @@ function CollegeOSShell() {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- open the first-run wizard
     setSetupOpen(true);
   }, [credentialsConfigured]);
-
-  // Shield counter in the header (desktop app only).
-  useEffect(() => {
-    const bridge = window.collegeOSDesktop;
-    if (!bridge?.shield) return;
-    let alive = true;
-    const poll = () =>
-      bridge.shield
-        ?.status()
-        .then((st) => alive && setShieldBlocked(st.enabled ? st.blockedCount : null))
-        .catch(() => {});
-    void poll();
-    const id = window.setInterval(poll, 5000);
-    return () => {
-      alive = false;
-      window.clearInterval(id);
-    };
-  }, []);
 
   useEffect(() => {
     if (!dashboard?.auth.auth_in_progress) return;
@@ -433,17 +413,6 @@ function CollegeOSShell() {
 
   const headerControls = (
     <div className="flex items-center gap-2">
-      {shieldBlocked !== null && (
-        <button
-          type="button"
-          onClick={() => openSettings("shield")}
-          title="Shield: ads and trackers blocked this session"
-          className="hidden sm:flex items-center gap-1 rounded-full border border-cos-fg/15 bg-cos-surface/90 px-2.5 py-1.5 font-mono-tech text-[10px] text-cos-muted hover:text-cos-fg"
-        >
-          <Shield className="h-3 w-3 text-cos-accent" />
-          {shieldBlocked}
-        </button>
-      )}
       <FocusButton />
       <button
         type="button"

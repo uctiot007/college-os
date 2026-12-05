@@ -46,8 +46,8 @@ pub fn resolve_paths(resource_dir: Option<PathBuf>) -> Paths {
     };
     Paths {
         packaged: false,
-        // A sidecar built for the Electron app is reused when present.
-        sidecar_exe: root.join("desktop").join("sidecar").join("college-os-backend").join(SIDECAR_NAME),
+        // A sidecar built with `npm run build:sidecar` is used when present.
+        sidecar_exe: root.join("desktop-tauri").join("sidecar").join("college-os-backend").join(SIDECAR_NAME),
         frontend_dir: root.join("frontend").join("out"),
         api_dir: root.join("api"),
         dev_python,

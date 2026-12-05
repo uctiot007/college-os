@@ -35,6 +35,14 @@ jobs:
         with:
           python-version: "3.13"
 
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev patchelf
+
       - name: Install Python dependencies & PyInstaller (macOS/Linux)
         if: runner.os != 'Windows'
         run: |
@@ -53,33 +61,20 @@ jobs:
       - name: Install frontend & desktop dependencies
         run: |
           cd frontend && npm ci
-          cd ../desktop && npm ci
+          cd ../desktop-tauri && npm ci
 
-      - name: Build macOS DMG
-        if: runner.os == 'macOS'
+      - name: Build the app
         run: |
-          cd desktop
-          npm run build:mac
-
-      - name: Build Windows Installer & Portable EXE
-        if: runner.os == 'Windows'
-        run: |
-          cd desktop
-          npm run build:win
-
-      - name: Build Linux AppImage & deb
-        if: runner.os == 'Linux'
-        run: |
-          cd desktop
-          npm run build:linux
+          cd desktop-tauri
+          npm run build
 
       - name: Upload Desktop Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: college-os-${{ matrix.platform }}-${{ runner.arch }}
           path: |
-            desktop/dist/*.dmg
-            desktop/dist/*.zip
-            desktop/dist/*.exe
-            desktop/dist/*.AppImage
-            desktop/dist/*.deb
+            desktop-tauri/src-tauri/target/release/bundle/dmg/*.dmg
+            desktop-tauri/src-tauri/target/release/bundle/msi/*.msi
+            desktop-tauri/src-tauri/target/release/bundle/nsis/*.exe
+            desktop-tauri/src-tauri/target/release/bundle/appimage/*.AppImage
+            desktop-tauri/src-tauri/target/release/bundle/deb/*.deb

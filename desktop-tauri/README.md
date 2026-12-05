@@ -1,7 +1,7 @@
 # college-os desktop (Tauri)
 
-A Rust + Tauri shell for college-os, side by side with the Electron one in `../desktop`, which is
-untouched. Both run the same Next.js export (`frontend/out`) and the same Python backend.
+The college-os desktop app: a Rust + Tauri shell around the Next.js export (`frontend/out`) and the
+Python backend. It replaced the earlier Electron shell in v1.0.
 
 ## Run it (macOS)
 
@@ -13,7 +13,7 @@ npm install
 npm start                          # builds the frontend export, then `tauri dev`
 ```
 
-`npm start` uses `backend/venv` (or a sidecar already built in `desktop/sidecar`).
+`npm start` uses `backend/venv` (or a sidecar already built in `desktop-tauri/sidecar` by `npm run build:sidecar`).
 `npm run build:mac` makes `src-tauri/target/release/bundle/macos/college-os.app` and a .dmg, with the
 PyInstaller backend inside.
 

@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Braces, Check, Download, RotateCcw, Search, Shield, Upload, X } from "lucide-react";
+import { Braces, Check, Download, RotateCcw, Search, Upload, X } from "lucide-react";
 import { useSettings } from "@/lib/settings";
 import {
   CATEGORIES,
@@ -13,53 +13,12 @@ import {
   toUserJson,
 } from "@/lib/settingsSchema";
 import { THEMES } from "@/lib/themes";
-import type { ShieldStatus } from "@/lib/api";
 
 interface SettingsPanelProps {
   open: boolean;
   onClose: () => void;
   onOpenSetup: () => void;
   initialQuery?: string;
-}
-
-function ShieldCard() {
-  const [status, setStatus] = useState<ShieldStatus | null>(null);
-  const bridge = typeof window !== "undefined" ? window.collegeOSDesktop : undefined;
-
-  useEffect(() => {
-    if (!bridge?.shield) return;
-    let alive = true;
-    const poll = () =>
-      bridge.shield
-        ?.status()
-        .then((s) => alive && setStatus(s))
-        .catch(() => {});
-    void poll();
-    const id = window.setInterval(poll, 2000);
-    return () => {
-      alive = false;
-      window.clearInterval(id);
-    };
-  }, [bridge]);
-
-  if (!bridge?.shield) {
-    return (
-      <p className="mt-2 rounded-xl border border-cos-fg/10 bg-cos-bg/50 px-3 py-2 font-mono-tech text-[11px] text-cos-muted">
-        Shield runs in the desktop app. In a browser, use the browser&apos;s own blocker.
-      </p>
-    );
-  }
-  return (
-    <div className="mt-2 flex items-center justify-between gap-3 rounded-xl border border-cos-fg/10 bg-cos-bg/50 px-3 py-2 font-mono-tech text-[11px]">
-      <span className="flex items-center gap-2 text-cos-fg">
-        <Shield className="h-3.5 w-3.5 text-cos-accent" />
-        {status?.enabled ? (status.mode === "lists" ? "FILTER LISTS ACTIVE" : "BASIC LIST ACTIVE") : "OFF"}
-      </span>
-      <span className="text-cos-muted" data-testid="shield-count">
-        {status?.blockedCount ?? 0} BLOCKED THIS SESSION
-      </span>
-    </div>
-  );
 }
 
 function Control({ def }: { def: SettingDef }) {
@@ -426,7 +385,6 @@ export function SettingsPanel({ open, onClose, onOpenSetup, initialQuery = "" }:
                             </div>
                           </div>
                           {def.type !== "boolean" && <Control def={def} />}
-                          {def.key === "privacy.shield" && <ShieldCard />}
                         </div>
                       );
                     })}

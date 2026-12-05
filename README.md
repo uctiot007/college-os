@@ -13,8 +13,8 @@ and Google.
 | --- | --- | --- |
 | `frontend/` | Next.js 16 (static export), React 19, Tailwind 4 | Constellation overview, settings, themes, music deck |
 | `backend/` | FastAPI, SQLAlchemy, SQLite | Local API on 127.0.0.1 with a per-launch session token |
-| `desktop/` | Electron 45, PyInstaller sidecar | Sandboxed window, OS-keychain token encryption, Shield ad/tracker blocking |
-| `e2e/` | Playwright | Browser and Electron end-to-end tests |
+| `desktop-tauri/` | Tauri 2 (Rust), PyInstaller sidecar | Small native window, OS-keychain key storage, locked-down navigation |
+| `e2e/` | Playwright | Browser end-to-end tests |
 
 ## First run (every student)
 
@@ -45,30 +45,27 @@ page. "Open in Classroom" on an assignment opens that assignment directly.
 ## Security model
 
 - The backend only listens on `127.0.0.1` and rejects any request without the `X-College-OS-Token`
-  header. Electron generates a fresh token per launch and hands it to the window through the preload
-  bridge; it is never written to disk.
+  header. The desktop app generates a fresh token per launch and hands it to the window through its
+  bridge script; it is never written to disk.
 - Host allowlist (blocks DNS rebinding), Origin check (blocks other websites), strict CSP and
   `frame-ancestors 'none'` on the app page, `no-store` on API responses, API docs disabled.
 - OAuth tokens and the OAuth client are encrypted at rest (Fernet). In the desktop app the key is
-  protected by the OS keychain via Electron `safeStorage`; otherwise a `0600` key file is used.
+  kept in the macOS Keychain / Windows Credential Manager / Secret Service; otherwise a `0600` key file is used.
   Old plaintext `token.json` files are migrated automatically.
-- Electron: `sandbox`, `contextIsolation`, no Node in the renderer, navigation and popups locked to
-  the app (external `https` links open in your browser), camera/mic/location permissions denied,
-  single instance, DevTools off in packaged builds. Electron fuses turn off `RunAsNode`,
-  `NODE_OPTIONS` and `--inspect`, and the app only loads its own integrity-checked `app.asar`.
+- Desktop app (Tauri): the page only gets the app's own commands, and only from
+  `http://127.0.0.1:<port>`; navigation and popups are locked to the app (external `https` links
+  open in your browser); single instance.
 - Requests over 1 MB (or chunked uploads) are refused, the Next.js dev-server origin is not trusted
   in the desktop app, YouTube ids are validated, pasted cookies are reduced to well-formed values and
   never echoed back in errors, and the backend exits by itself if the app is killed.
 - The last Classroom and Gmail results are cached encrypted on disk so the app opens instantly
   signed in; the cache and the saved address are deleted on sign-out.
-- **Shield**: Brave-style network blocking using EasyList/EasyPrivacy-based lists (Ghostery's
-  open-source engine), cached for offline use, with a built-in fallback list. Toggle it in
-  Settings → Privacy. Note: YouTube's terms don't allow blocking ads in its embedded player.
 
 ## YouTube terms
 
-- Playback uses YouTube's IFrame player, kept hidden while listening (video mode shows it in the
-  player area). YouTube's API terms ask for a visible player, so this is a deliberate trade-off.
+- Songs play as audio streams fetched with yt-dlp (the way Noir does), with YouTube's IFrame player
+  as the backup and for video mode. This is against YouTube's terms and can break whenever YouTube
+  changes things; keep yt-dlp up to date (`pip install -U yt-dlp`). It needs Node.js 22+ or Deno.
 - Search, home, radio, Liked Music and your library playlists use YouTube Music's internal web API
   with your own signed-in session. That is against YouTube's terms and can break whenever YouTube
   changes it.
@@ -103,8 +100,8 @@ COLLEGE_OS_PORT=8000 ./venv/bin/python desktop_entry.py   # writes backend/.api_
 cd frontend && npm ci
 NEXT_PUBLIC_COLLEGE_OS_TOKEN=$(cat ../backend/.api_token) npm run dev
 
-# desktop app (uses backend/venv and frontend/out); works the same on macOS, Windows and Linux
-cd desktop && npm ci && npm run build:frontend && npm start
+# desktop app (Tauri; uses backend/venv and frontend/out); needs Rust (https://rustup.rs)
+cd desktop-tauri && npm ci && npm start
 ```
 
 Set `COLLEGE_OS_DEMO_DATA=1` to start a fresh data folder with sample events, hobbies and playlists.
@@ -114,12 +111,12 @@ Set `COLLEGE_OS_DEMO_DATA=1` to start a fresh data folder with sample events, ho
 ```bash
 cd e2e && npm install && npx playwright install chromium
 npx playwright test                                         # browser end-to-end
-xvfb-run -a npx playwright test -c playwright.electron.config.ts   # Electron (Linux); drop xvfb-run on macOS
+cd ../desktop-tauri/src-tauri && cargo test                 # desktop shell
 ```
 
 ### Building installers
 
-`cd desktop && npm run build:mac` (or `build:win`, `build:linux`). Each build targets the CPU of the
+`cd desktop-tauri && npm run build` (`npm run build:mac` for just the .app and .dmg). Each build targets the CPU of the
 machine it runs on, because the Python backend is compiled natively. CI builds macOS (Apple silicon
-and Intel), Windows and Linux (AppImage and .deb) on tags `v*`. Installers do not bundle
+and Intel), Windows (.msi and setup .exe) and Linux (AppImage and .deb) on tags `v*`. Installers do not bundle
 any Google client; each user adds their own in the app.

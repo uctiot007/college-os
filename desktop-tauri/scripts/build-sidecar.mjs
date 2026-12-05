@@ -4,7 +4,7 @@ import path from "path";
 import { fileURLToPath } from "url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const desktopDir = path.resolve(__dirname, "..");
+const desktopDir = path.resolve(__dirname, ".."); // desktop-tauri/
 const rootDir = path.resolve(desktopDir, "..");
 const backendDir = path.join(rootDir, "backend");
 const sidecarDir = path.join(desktopDir, "sidecar");

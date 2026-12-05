@@ -3,8 +3,8 @@
   "bundle": {
     "resources": {
       "../../frontend/out/": "frontend/",
-      "../../desktop/sidecar/college-os-backend/": "sidecar/college-os-backend/",
-      "../../desktop/resources-api/": "api/"
+      "../sidecar/college-os-backend/": "sidecar/college-os-backend/",
+      "../resources-api/": "api/"
     }
   }
 }

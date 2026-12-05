@@ -31,21 +31,20 @@ jobs:
           npm run lint
           DESKTOP_EXPORT=1 npm run build
 
-      - name: Desktop unit tests
+      - name: Desktop shell (Tauri) tests
         run: |
-          cd desktop
-          npm ci
-          npm test
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev
+          mkdir -p frontend/out
+          cd desktop-tauri/src-tauri
+          cargo test --locked
 
-      - name: End-to-end (browser + Electron)
+      - name: End-to-end (browser)
         run: |
           cd e2e
           npm install
           npx playwright install --with-deps chromium
           npx playwright test
-          # Ubuntu 24.04 blocks the user namespaces Chromium's sandbox needs; allow them for the Electron run.
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
-          xvfb-run -a npx playwright test -c playwright.electron.config.ts
 
       - name: Upload screenshots
         if: always()

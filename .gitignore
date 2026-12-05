@@ -13,10 +13,10 @@ backend/*.db
 node_modules/
 .next/
 frontend/out/
-desktop/node_modules/
-desktop/dist/
-desktop/sidecar/
-desktop/resources-api/
+desktop-tauri/node_modules/
+desktop-tauri/sidecar/
+desktop-tauri/resources-api/
+desktop-tauri/src-tauri/target/
 backend/build/
 backend/dist/
 *.spec

@@ -18,9 +18,9 @@ export type SettingDef =
   | (Base<number> & { type: "number"; min: number; max: number })
   | (Base<string[]> & { type: "multi"; options: { value: string; label: string }[] });
 
-export type SettingsCategory = "Appearance" | "Overview" | "Music" | "Mail" | "Privacy";
+export type SettingsCategory = "Appearance" | "Overview" | "Music" | "Mail";
 
-export const CATEGORIES: SettingsCategory[] = ["Appearance", "Overview", "Music", "Mail", "Privacy"];
+export const CATEGORIES: SettingsCategory[] = ["Appearance", "Overview", "Music", "Mail"];
 
 /**
  * Every user preference, VS Code style: a dotted key, a default and a description.
@@ -233,15 +233,6 @@ export const SETTINGS: SettingDef[] = [
     default: "",
     placeholder: "yourcollege.edu",
     maxLength: 120,
-  },
-  {
-    key: "privacy.shield",
-    title: "Shield (Ad & Tracker Blocking)",
-    description:
-      "Brave-style blocking with EasyList/EasyPrivacy filter lists (desktop app only). Note: YouTube's terms don't allow blocking its embedded ads.",
-    category: "Privacy",
-    type: "boolean",
-    default: true,
   },
 ];
 
