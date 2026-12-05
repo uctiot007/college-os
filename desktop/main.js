@@ -245,9 +245,12 @@ function hardenSession(ses) {
 }
 
 // Shown the instant the app opens, while the local backend starts (well under a second).
+// It must not declare a window drag region (-webkit-app-region: drag): on macOS Electron keeps the
+// last page's drag regions after the app loads in the same window, which turned the whole window
+// into a drag handle that swallowed every click and scroll ("Window move completed without beginning").
 const SPLASH = `data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
-<style>html,body{margin:0;height:100%;background:#141617;color:#e8e6e1;font:12px ui-monospace,Menlo,Consolas,monospace;-webkit-app-region:drag}
+<style>html,body{margin:0;height:100%;background:#141617;color:#e8e6e1;font:12px ui-monospace,Menlo,Consolas,monospace}
 body{display:flex;align-items:center;justify-content:center;letter-spacing:.3em}
 i{display:inline-block;width:6px;height:6px;margin-right:10px;border-radius:50%;background:#ff5a36;animation:p 1s ease-in-out infinite}
 @keyframes p{50%{opacity:.25}}</style></head><body><i></i>COLLEGE-OS</body></html>`)}`;

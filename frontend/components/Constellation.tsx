@@ -456,7 +456,11 @@ export function Constellation({ data, today, show, labels, motion, greetingName,
       hoverRef.current = n ? n.id : null;
       canvas.style.cursor = n ? "pointer" : "default";
       const pr = n ? projRef.current.get(n.id) : null;
-      setHoverLabel(n && pr ? { text: n.label, x: pr.x, y: pr.y - n.r * pr.z - 10 } : null);
+      const next = n && pr ? { text: n.label, x: Math.round(pr.x), y: Math.round(pr.y - n.r * pr.z - 10) } : null;
+      // Re-render only when the label actually changes, not on every pointer event.
+      setHoverLabel((prev) =>
+        prev === next || (prev && next && prev.text === next.text && prev.x === next.x && prev.y === next.y) ? prev : next
+      );
     };
     const onDown = (e: PointerEvent) => {
       const n = pick(e.clientX, e.clientY);
@@ -481,7 +485,7 @@ export function Constellation({ data, today, show, labels, motion, greetingName,
     const onLeave = () => {
       pointerRef.current = { ...pointerRef.current, inside: false };
       hoverRef.current = null;
-      setHoverLabel(null);
+      setHoverLabel((prev) => (prev ? null : prev));
     };
 
     canvas.addEventListener("pointermove", onMove);

@@ -38,18 +38,6 @@ export const SETTINGS: SettingDef[] = [
     options: THEMES.map((t) => ({ value: t.id, label: t.label })),
   },
   {
-    key: "workbench.uiStyle",
-    title: "UI Style",
-    description: "Terminal is the experimental dense, square-edged, data-first look. Classic is the original rounded cards.",
-    category: "Appearance",
-    type: "enum",
-    default: "terminal",
-    options: [
-      { value: "terminal", label: "Terminal" },
-      { value: "classic", label: "Classic" },
-    ],
-  },
-  {
     key: "workbench.accentColor",
     title: "Accent Color Override",
     description: "Replace the theme's accent with your own colour (hex, e.g. #4ade80). Leave empty to use the theme's.",
@@ -112,10 +100,11 @@ export const SETTINGS: SettingDef[] = [
   {
     key: "workbench.glass",
     title: "Glass Blur",
-    description: "Frosted-glass blur on cards. Turn off on slower laptops.",
+    description:
+      "Frosted-glass blur on cards. Off by default: the GPU has to re-blur every card on every frame, which made the overview stutter on laptops. The constellation panel never blurs.",
     category: "Appearance",
     type: "boolean",
-    default: true,
+    default: false,
   },
   {
     key: "workbench.density",
@@ -186,6 +175,18 @@ export const SETTINGS: SettingDef[] = [
     default: "",
     placeholder: "e.g. Akshat",
     maxLength: 40,
+  },
+  {
+    key: "overview.clockFormat",
+    title: "Clock Format",
+    description: "24-hour or 12-hour clock in the header.",
+    category: "Overview",
+    type: "enum",
+    default: "24h",
+    options: [
+      { value: "24h", label: "24-hour" },
+      { value: "12h", label: "12-hour" },
+    ],
   },
   {
     key: "music.lyricsPreview",

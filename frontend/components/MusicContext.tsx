@@ -9,6 +9,7 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { BAR_COUNT, setMusicBars } from "@/lib/musicBars";
 import { api } from "@/lib/api";
 import { FOCUS_TRACKS, FocusAudioEngine } from "@/lib/musicEngine";
 import type {
@@ -29,6 +30,7 @@ declare global {
           events?: {
             onReady?: (e: { target: YTPlayer }) => void;
             onStateChange?: (e: { data: number; target: YTPlayer }) => void;
+            onError?: (e: { data: number; target: YTPlayer }) => void;
           };
         }
       ) => YTPlayer;
@@ -57,6 +59,17 @@ interface YTPlayer {
 }
 
 export type RepeatMode = "off" | "all" | "one";
+export type PlaybackState = "idle" | "loading" | "playing" | "paused" | "error";
+
+// YouTube IFrame API error codes, in words.
+function youtubeErrorText(code: number): string {
+  if (code === 2) return "YouTube rejected the video id.";
+  if (code === 5) return "This video can't play in the embedded player.";
+  if (code === 100) return "This video was removed or is private.";
+  if (code === 101 || code === 150) return "The uploader doesn't allow this video to play outside YouTube.";
+  if (code === 153) return "YouTube refused the player setup (missing referrer).";
+  return `YouTube couldn't play this video (error ${code}).`;
+}
 
 interface MusicContextValue {
   // Synth presets mapped as tracks too
@@ -69,7 +82,12 @@ interface MusicContextValue {
   nowPlayingArtist: string;
   nowPlayingThumb: string;
   isSynthMode: boolean;
+  /** The user wants music playing (drives play/pause buttons). */
   isPlaying: boolean;
+  /** What the player is really doing. "loading" until YouTube reports actual playback. */
+  playbackState: PlaybackState;
+  /** Why the last track couldn't play, in plain words; null when fine. */
+  playbackError: string | null;
   hasActiveSession: boolean;
   deckOpen: boolean;
   setDeckOpen: (open: boolean) => void;
@@ -87,7 +105,6 @@ interface MusicContextValue {
   automix: boolean;
   currentTime: number;
   duration: number;
-  bars: number[];
 
   // Actions
   playTrack: (track: MusicTrack, newQueue?: MusicTrack[], openDeck?: boolean) => void;
@@ -137,6 +154,8 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
   const [queue, setQueue] = useState<MusicTrack[]>(SYNTH_AS_TRACKS);
   const [queueIndex, setQueueIndex] = useState<number>(0);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [playbackState, setPlaybackState] = useState<PlaybackState>("idle");
+  const [playbackError, setPlaybackError] = useState<string | null>(null);
   const [hasActiveSession, setHasActiveSession] = useState(false);
   const [deckOpen, setDeckOpen] = useState(false);
   const [videoMode, setVideoMode] = useState(false);
@@ -174,7 +193,6 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
   const [automix, setAutomix] = useState(true);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
-  const [bars, setBars] = useState<number[]>(Array.from({ length: 16 }, () => 0.1));
   const [library, setLibrary] = useState<MusicLibraryResponse | null>(null);
 
   const currentTrack = queue[queueIndex] || null;
@@ -215,7 +233,15 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
         ytPlayerRef.current = new window.YT.Player(ytContainerRef.current, {
           height: "100%",
           width: "100%",
-          playerVars: { autoplay: 0, controls: 0, playsinline: 1, rel: 0 },
+          playerVars: {
+            autoplay: 0,
+            controls: 0,
+            playsinline: 1,
+            rel: 0,
+            // YouTube refuses embeds that don't say where they run (error 153).
+            origin: window.location.origin,
+            widget_referrer: window.location.origin,
+          },
           events: {
             onReady: (e) => {
               ytReadyRef.current = true;
@@ -227,13 +253,10 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
             },
             onStateChange: (e) => {
               if (!window.YT) return;
-              if (e.data === window.YT.PlayerState.PLAYING) {
-                setIsPlaying(true);
-              } else if (e.data === window.YT.PlayerState.PAUSED) {
-                setIsPlaying(false);
-              } else if (e.data === window.YT.PlayerState.ENDED) {
-                window.dispatchEvent(new CustomEvent("music-track-ended"));
-              }
+              window.dispatchEvent(new CustomEvent("music-yt-state", { detail: e.data }));
+            },
+            onError: (e) => {
+              window.dispatchEvent(new CustomEvent("music-yt-error", { detail: e.data }));
             },
           },
         });
@@ -252,7 +275,15 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
       ytPlayerRef.current = new window.YT.Player(ytContainerRef.current, {
         height: "100%",
         width: "100%",
-        playerVars: { autoplay: 0, controls: 0, playsinline: 1, rel: 0 },
+        playerVars: {
+            autoplay: 0,
+            controls: 0,
+            playsinline: 1,
+            rel: 0,
+            // YouTube refuses embeds that don't say where they run (error 153).
+            origin: window.location.origin,
+            widget_referrer: window.location.origin,
+          },
         events: {
           onReady: (e) => {
             ytReadyRef.current = true;
@@ -264,40 +295,98 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
           },
           onStateChange: (e) => {
             if (!window.YT) return;
-            if (e.data === window.YT.PlayerState.PLAYING) {
-              setIsPlaying(true);
-            } else if (e.data === window.YT.PlayerState.PAUSED) {
-              setIsPlaying(false);
-            } else if (e.data === window.YT.PlayerState.ENDED) {
-              window.dispatchEvent(new CustomEvent("music-track-ended"));
-            }
+            window.dispatchEvent(new CustomEvent("music-yt-state", { detail: e.data }));
+          },
+          onError: (e) => {
+            window.dispatchEvent(new CustomEvent("music-yt-error", { detail: e.data }));
           },
         },
       });
     };
   }, [muted, volume]);
 
-  // Progress timer + Visualizer loop
+  // Visualiser loop: moves only while music is really playing, shows a travelling "loading" wave
+  // while a track is starting, and is still otherwise. It writes to its own small store so the
+  // rest of the app doesn't re-render every frame.
   useEffect(() => {
+    if (playbackState !== "playing" && playbackState !== "loading") {
+      setMusicBars(null);
+      return;
+    }
     let rafId = 0;
     const tick = () => {
-      if (isPlaying && isSynthMode && engineRef.current) {
-        setBars(engineRef.current.getFrequencyBars(16));
-      } else if (isPlaying && !isSynthMode) {
+      if (playbackState === "loading") {
+        const t = performance.now() / 1000;
+        const head = ((t * 0.9) % 1) * (BAR_COUNT + 6) - 3; // a soft pulse sweeping left to right
+        setMusicBars(
+          Array.from({ length: BAR_COUNT }, (_, i) => 0.12 + 0.5 * Math.exp(-((i - head) ** 2) / 3.2)),
+          "loading"
+        );
+      } else if (isSynthMode && engineRef.current) {
+        setMusicBars(engineRef.current.getFrequencyBars(BAR_COUNT));
+      } else {
         const t = Date.now() / 190;
-        setBars(
-          Array.from({ length: 16 }, (_, i) =>
+        setMusicBars(
+          Array.from({ length: BAR_COUNT }, (_, i) =>
             Math.max(0.14, Math.min(0.95, 0.45 + 0.38 * Math.sin(t + i * 0.7) * Math.cos(t * 0.4 + i)))
           )
         );
-      } else {
-        setBars(Array.from({ length: 16 }, () => 0.1));
       }
       rafId = window.requestAnimationFrame(tick);
     };
     rafId = window.requestAnimationFrame(tick);
-    return () => window.cancelAnimationFrame(rafId);
-  }, [isPlaying, isSynthMode]);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      setMusicBars(null);
+    };
+  }, [playbackState, isSynthMode]);
+
+  // YouTube player events -> real playback state.
+  useEffect(() => {
+    const onState = (e: Event) => {
+      const code = (e as CustomEvent<number>).detail;
+      if (code === 1) {
+        setPlaybackState("playing");
+        setIsPlaying(true);
+        setPlaybackError(null);
+      } else if (code === 3) {
+        setPlaybackState((s) => (s === "paused" ? s : "loading"));
+      } else if (code === 2) {
+        setPlaybackState("paused");
+        setIsPlaying(false);
+      } else if (code === 0) {
+        setPlaybackState("idle");
+        window.dispatchEvent(new CustomEvent("music-track-ended"));
+      }
+    };
+    const onError = (e: Event) => {
+      const code = (e as CustomEvent<number>).detail;
+      setPlaybackError(youtubeErrorText(code));
+      setPlaybackState("error");
+      setIsPlaying(false);
+    };
+    window.addEventListener("music-yt-state", onState);
+    window.addEventListener("music-yt-error", onError);
+    return () => {
+      window.removeEventListener("music-yt-state", onState);
+      window.removeEventListener("music-yt-error", onError);
+    };
+  }, []);
+
+  // A track that never starts is reported instead of spinning forever.
+  useEffect(() => {
+    if (playbackState !== "loading") return;
+    const t = window.setTimeout(() => {
+      setPlaybackError(
+        ytReadyRef.current
+          ? "This track didn't start. Check your internet connection or try another track."
+          : "The YouTube player couldn't load. Check your internet connection, or turn Shield off in Settings and try again."
+      );
+      setPlaybackState("error");
+      setIsPlaying(false);
+    }, 20000);
+    return () => window.clearTimeout(t);
+  }, [playbackState]);
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -331,6 +420,9 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
           pendingVideoRef.current = track.video_id;
         }
         setIsPlaying(true);
+        // Not "playing" until YouTube says so: until then the deck shows the loading wave.
+        setPlaybackState("loading");
+        setPlaybackError(null);
         void api
           .logMusicHistory(track, 30)
           // Local history only: never re-download the YouTube account library per track.
@@ -345,6 +437,8 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
         engineRef.current?.setVolume(muted ? 0 : volume);
         engineRef.current?.start(track.synth_preset);
         setIsPlaying(true);
+        setPlaybackState("playing");
+        setPlaybackError(null);
       }
     },
     [muted, playbackRate, refreshLibrary, volume]
@@ -409,18 +503,29 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
       if (isPlaying) {
         engineRef.current?.stop();
         setIsPlaying(false);
+        setPlaybackState("paused");
       } else if (currentTrack.synth_preset) {
         engineRef.current?.start(currentTrack.synth_preset);
         setIsPlaying(true);
+        setPlaybackState("playing");
       }
     } else if (ytPlayerRef.current && ytReadyRef.current) {
       if (isPlaying) {
         ytPlayerRef.current.pauseVideo();
         setIsPlaying(false);
+        setPlaybackState("paused");
       } else {
         ytPlayerRef.current.playVideo();
         setIsPlaying(true);
+        setPlaybackState("loading");
+        setPlaybackError(null);
       }
+    } else if (!isPlaying) {
+      // Player still starting up: queue the track and show the loading wave.
+      startPlaybackForTrack(currentTrack);
+    } else {
+      setIsPlaying(false);
+      setPlaybackState("paused");
     }
   }, [currentTrack, hasActiveSession, isPlaying, isSynthMode, startPlaybackForTrack]);
 
@@ -577,6 +682,8 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
         nowPlayingThumb,
         isSynthMode,
         isPlaying,
+        playbackState,
+        playbackError,
         hasActiveSession,
         deckOpen,
         setDeckOpen,
@@ -591,7 +698,6 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
         automix,
         currentTime,
         duration,
-        bars,
         playTrack,
         playCollection,
         togglePlay,
@@ -621,7 +727,9 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
         className={
           videoMode && slotRect && hasActiveSession && !isSynthMode
             ? "fixed z-30 overflow-hidden rounded-2xl bg-black"
-            : "pointer-events-none fixed bottom-0 right-0 h-px w-px overflow-hidden opacity-0"
+            : // Hidden but full-size: YouTube won't play in a player smaller than 200x200, which
+              // is why audio stopped once the player was shrunk to a 1px box.
+              "pointer-events-none fixed bottom-0 left-0 -z-10 h-[240px] w-[320px] overflow-hidden opacity-0"
         }
         style={
           videoMode && slotRect && hasActiveSession && !isSynthMode

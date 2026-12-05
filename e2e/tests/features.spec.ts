@@ -28,7 +28,7 @@ test("constellation: the cursor works as a lens and relaxes when it leaves", asy
   expect(errors).toEqual([]);
 });
 
-test("nav cards loop endlessly, scroll by wheel/touchpad/drag both ways, and exist once for assistive tech", async ({ page }) => {
+test("nav cards loop endlessly, scroll by wheel/touchpad both ways, open on a plain click, and exist once for assistive tech", async ({ page }) => {
   const errors = watchErrors(page);
   await openApp(page);
   for (const id of ["coursework", "hobbies", "reminders", "music"]) {
@@ -80,19 +80,17 @@ test("nav cards loop endlessly, scroll by wheel/touchpad/drag both ways, and exi
   expect(d).toBeGreaterThan(0);
   expect(d).toBeLessThan(cycle * 2 + 2);
 
-  // Dragging scrolls too, and doesn't open a card.
-  await page.waitForTimeout(500); // let the last native smooth scroll settle
-  const before = await off();
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(box.x + box.width / 2 - 150, box.y + box.height / 2, { steps: 8 });
-  await page.mouse.up();
-  expect(Math.abs(norm((await off()) - before) - 150)).toBeLessThan(3);
-  await expect(page.getByTestId("greeting")).toBeVisible(); // still on the overview
-
   // The two extra copies are hidden from keyboard and screen readers.
   await expect(rail.locator(":scope > div").nth(1)).toHaveAttribute("aria-hidden", "true");
   await expect(rail.locator(":scope > div").nth(2)).toHaveAttribute("aria-hidden", "true");
+
+  // No grab-to-move: a plain mouse click on whichever card is under the pointer (usually one of
+  // the copies) opens that section.
+  await expect(rail).not.toHaveClass(/cursor-grab/);
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(rail).toHaveAttribute("data-paused", "true");
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(page.getByTestId("greeting")).toHaveCount(0);
   await page.screenshot({ path: "screens/nav-rail.png" });
   expect(errors).toEqual([]);
 });
@@ -181,4 +179,66 @@ test("music sign-in dialog links to music.youtube.com for the browser sign-in", 
   await page.getByRole("button", { name: "SIGN IN TO YOUTUBE MUSIC" }).click();
   const dialog = page.getByRole("dialog", { name: "Sign in to YouTube Music" });
   await expect(dialog.getByRole("link", { name: "Open music.youtube.com" })).toHaveAttribute("href", "https://music.youtube.com/");
+});
+
+// A stand-in for YouTube's IFrame API, so playback states can be driven without network access.
+const FAKE_YT = `
+window.__yt = { loaded: [], opts: null, emit(code) { this.opts.events.onStateChange({ data: code, target: this.player }); },
+  fail(code) { this.opts.events.onError({ data: code, target: this.player }); } };
+window.YT = { PlayerState: { UNSTARTED: -1, ENDED: 0, PLAYING: 1, PAUSED: 2, BUFFERING: 3, CUED: 5 },
+  Player: function (el, opts) {
+    const p = this; window.__yt.opts = opts; window.__yt.player = p;
+    p.loadVideoById = (id) => { window.__yt.loaded.push(id); };
+    p.playVideo = () => {}; p.pauseVideo = () => window.__yt.emit(2); p.stopVideo = () => {};
+    p.setVolume = () => {}; p.setPlaybackRate = () => {}; p.seekTo = () => {};
+    p.getCurrentTime = () => 0; p.getDuration = () => 180;
+    setTimeout(() => opts.events.onReady({ target: p }), 10);
+  } };
+setTimeout(() => window.onYouTubeIframeAPIReady && window.onYouTubeIframeAPIReady(), 0);
+`;
+
+test("music: waveform rests until YouTube really plays, shows a loading wave, and explains errors", async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.route("https://www.youtube.com/iframe_api", (route) => route.fulfill({ contentType: "text/javascript", body: FAKE_YT }));
+  await page.route("**/api/music/home**", (route) =>
+    route.fulfill({
+      json: {
+        offline: false,
+        chips: [],
+        shelves: [
+          {
+            title: "Test Shelf",
+            items: ["aaaaaaaaaaa", "bbbbbbbbbbb"].map((id, i) => ({
+              kind: "song", video_id: id, browse_id: null, playlist_id: null, title: `Song ${i + 1}`,
+              artist: "Artist", album: "", duration: "3:00", thumbnail: "", subtitle: "Artist",
+            })),
+          },
+        ],
+      },
+    })
+  );
+  await page.route("**/api/music/lyrics**", (route) => route.fulfill({ json: { source: null, plain: "", synced: [] } }));
+  await openApp(page);
+  await page.getByTestId("nav-music").evaluate((el) => (el as HTMLElement).click());
+  await page.getByText("Song 1").first().click();
+
+  const viz = page.getByTestId("deck-visualizer");
+  // Asked to play, but YouTube hasn't started: loading wave, not a moving level meter.
+  await expect(page.getByTestId("playback-status")).toHaveText(/LOADING/);
+  await expect(viz).toHaveAttribute("data-mode", "loading");
+  await expect.poll(() => page.evaluate(() => (window as any).__yt.loaded)).toContain("aaaaaaaaaaa");
+  // The player says where it runs (YouTube rejects embeds without it).
+  expect(await page.evaluate(() => (window as any).__yt.opts.playerVars.origin)).toBe(new URL(page.url()).origin);
+
+  await page.evaluate(() => (window as any).__yt.emit(1)); // PLAYING
+  await expect(viz).toHaveAttribute("data-mode", "playing");
+  await expect(page.getByTestId("playback-status")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Pause" }).first().click(); // fake reports PAUSED
+  await expect(viz).toHaveAttribute("data-mode", "idle");
+
+  await page.evaluate(() => (window as any).__yt.fail(150));
+  await expect(page.getByTestId("playback-error")).toContainText("doesn't allow this video");
+  await expect(viz).toHaveAttribute("data-mode", "idle");
+  expect(errors).toEqual([]);
 });

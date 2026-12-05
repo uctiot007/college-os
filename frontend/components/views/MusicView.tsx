@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useMusicBars } from "@/lib/musicBars";
 import {
   ArrowLeft,
   BarChart3,
@@ -57,6 +58,39 @@ function formatTime(secs: number): string {
   return `${m}:${String(s).padStart(2, "0")}`;
 }
 
+/** 16-column dot-matrix visualiser. Subscribes to the bar levels on its own, so only these dots
+ * re-render each frame, not the whole music view. */
+function DotMatrixBars() {
+  const { bars, mode } = useMusicBars();
+  return (
+    <div className="contents" data-testid="deck-visualizer" data-mode={mode}>
+      {bars.map((val, colIdx) => {
+        const activeDots = Math.max(1, Math.round(val * 8));
+        return (
+          <div key={colIdx} className="flex flex-col-reverse gap-1">
+            {Array.from({ length: 8 }).map((_, rowIdx) => {
+              const lit = rowIdx < activeDots;
+              const isPeak = rowIdx >= 6 && lit;
+              // Loading: a soft accent pulse sweeps across instead of a level meter.
+              const tone =
+                mode === "loading"
+                  ? lit
+                    ? "bg-cos-accent/70"
+                    : "bg-cos-fg/10"
+                  : isPeak
+                  ? "bg-cos-accent"
+                  : lit
+                  ? "bg-cos-fg"
+                  : "bg-cos-fg/12";
+              return <span key={rowIdx} className={`h-1.5 w-1.5 rounded-full transition-opacity duration-75 ${tone}`} />;
+            })}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 export function MusicView() {
   const { get: getSetting } = useSettings();
   const showLyricsPreview = getSetting<boolean>("music.lyricsPreview");
@@ -72,6 +106,8 @@ export function MusicView() {
     nowPlayingThumb,
     isSynthMode,
     isPlaying,
+    playbackState,
+    playbackError,
     hasActiveSession,
     deckOpen,
     setDeckOpen,
@@ -86,7 +122,6 @@ export function MusicView() {
     automix,
     currentTime,
     duration,
-    bars,
     playTrack,
     playCollection,
     togglePlay,
@@ -420,10 +455,10 @@ export function MusicView() {
                 <div className="flex w-full max-w-lg flex-col items-center">
                   <div
                     className={`relative flex h-36 w-36 items-center justify-center rounded-full border border-cos-fg/25 bg-cos-bg/80 overflow-hidden transition-transform ${
-                      isPlaying ? "animate-[spin_12s_linear_infinite]" : ""
+                      playbackState === "playing" ? "animate-[spin_12s_linear_infinite]" : ""
                     }`}
                     style={{
-                      boxShadow: isPlaying
+                      boxShadow: playbackState === "playing"
                         ? "0 0 45px color-mix(in srgb, var(--cos-accent) 25%, transparent)"
                         : "none",
                     }}
@@ -460,29 +495,7 @@ export function MusicView() {
                     aria-label="Dot Matrix Audio Visualizer"
                     className="mt-6 flex h-24 w-full items-end justify-center gap-2 rounded-2xl border border-cos-fg/12 bg-cos-bg/70 px-5 py-3"
                   >
-                    {bars.map((val, colIdx) => {
-                      const activeDots = Math.max(1, Math.round(val * 8));
-                      return (
-                        <div key={colIdx} className="flex flex-col-reverse gap-1">
-                          {Array.from({ length: 8 }).map((_, rowIdx) => {
-                            const lit = rowIdx < activeDots;
-                            const isPeak = rowIdx >= 6 && lit;
-                            return (
-                              <span
-                                key={rowIdx}
-                                className={`h-1.5 w-1.5 rounded-full transition-opacity duration-75 ${
-                                  isPeak
-                                    ? "bg-cos-accent"
-                                    : lit
-                                    ? "bg-cos-fg"
-                                    : "bg-cos-fg/12"
-                                }`}
-                              />
-                            );
-                          })}
-                        </div>
-                      );
-                    })}
+                    <DotMatrixBars />
                   </div>)}
                 </div>
               )}
@@ -491,6 +504,16 @@ export function MusicView() {
                 <h2 className="font-dot text-xl sm:text-2xl tracking-wider text-cos-fg truncate">
                   {nowPlayingTitle.toUpperCase()}
                 </h2>
+                {playbackState === "loading" && (
+                  <p className="mt-1 font-mono-tech text-[10px] tracking-[0.2em] text-cos-muted" data-testid="playback-status">
+                    LOADING…
+                  </p>
+                )}
+                {playbackState === "error" && playbackError && (
+                  <p className="mt-1 text-[11px] text-cos-accent" role="status" data-testid="playback-error">
+                    {playbackError}
+                  </p>
+                )}
                 <p className="mt-1 font-mono-tech text-xs text-cos-muted truncate">
                   {nowPlayingArtist}
                   {currentTrack?.album ? ` • ${currentTrack.album}` : ""}

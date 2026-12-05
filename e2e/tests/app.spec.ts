@@ -247,10 +247,13 @@ test.describe("music", () => {
     await expect(preview.getByText("Third line after that")).toBeVisible();
     await expect(preview.getByText("Fourth line stays hidden")).toHaveCount(0);
 
-    // No mini player: the YouTube player is hidden while listening.
+    // No mini player: the YouTube player is invisible while listening, but keeps at least the
+    // 200x200 size YouTube needs to play.
     const host = page.getByTestId("yt-player-host");
     await expect(host).toHaveClass(/opacity-0/);
-    expect((await host.boundingBox())?.width ?? 0).toBeLessThanOrEqual(1);
+    const hidden = (await host.boundingBox())!;
+    expect(hidden.width).toBeGreaterThanOrEqual(200);
+    expect(hidden.height).toBeGreaterThanOrEqual(200);
     await page.screenshot({ path: "screens/music-lyrics.png" });
 
     // Video mode shows the same player inside the deck, in place of the disc.

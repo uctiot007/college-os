@@ -37,6 +37,28 @@ const FALLBACK_BLOCKED_HOSTS = [
 // Hosts the app itself needs; never blocked by the fallback list.
 const ALWAYS_ALLOWED = ["127.0.0.1", "localhost"];
 
+// The YouTube player and everything it loads are left alone: YouTube's terms don't allow blocking
+// inside its embedded player, and the EasyList-based lists were blocking requests the player needs,
+// so music would not start.
+const YOUTUBE_PLAYER_DOMAINS = ["youtube.com", "youtube-nocookie.com", "googlevideo.com", "ytimg.com", "ggpht.com"];
+const YOUTUBE_EXCEPTIONS = YOUTUBE_PLAYER_DOMAINS.flatMap((d) => [`@@||${d}^`, `@@||${d}^$document`]);
+
+function isYouTubeHost(host) {
+  return YOUTUBE_PLAYER_DOMAINS.some((d) => hostMatches(host, d));
+}
+
+function fromYouTubePlayer(details) {
+  for (const u of [details.referrer, details.frame && details.frame.url]) {
+    if (!u) continue;
+    try {
+      if (isYouTubeHost(new URL(u).hostname)) return true;
+    } catch {
+      // ignore
+    }
+  }
+  return false;
+}
+
 function hostMatches(host, domain) {
   return host === domain || host.endsWith("." + domain);
 }
@@ -44,7 +66,7 @@ function hostMatches(host, domain) {
 function isFallbackBlocked(url) {
   try {
     const { hostname } = new URL(url);
-    if (ALWAYS_ALLOWED.includes(hostname)) return false;
+    if (ALWAYS_ALLOWED.includes(hostname) || isYouTubeHost(hostname)) return false;
     return FALLBACK_BLOCKED_HOSTS.some((d) => hostMatches(hostname, d));
   } catch {
     return false;
@@ -85,6 +107,7 @@ class Shield {
       read: fs.promises.readFile,
       write: fs.promises.writeFile,
     });
+    this.blocker.updateFromDiff({ added: YOUTUBE_EXCEPTIONS });
     this.blocker.on("request-blocked", (request) => this._record(request.url));
     return this.blocker;
   }
@@ -92,7 +115,7 @@ class Shield {
   _installFallback(session) {
     if (this._fallbackHandlerInstalled) return;
     session.webRequest.onBeforeRequest({ urls: ["http://*/*", "https://*/*"] }, (details, callback) => {
-      if (this.enabled && this.mode === "fallback" && isFallbackBlocked(details.url)) {
+      if (this.enabled && this.mode === "fallback" && !fromYouTubePlayer(details) && isFallbackBlocked(details.url)) {
         this._record(details.url);
         callback({ cancel: true });
         return;
@@ -140,4 +163,4 @@ class Shield {
   }
 }
 
-module.exports = { Shield, isFallbackBlocked, FALLBACK_BLOCKED_HOSTS };
+module.exports = { Shield, isFallbackBlocked, FALLBACK_BLOCKED_HOSTS, YOUTUBE_EXCEPTIONS, fromYouTubePlayer };

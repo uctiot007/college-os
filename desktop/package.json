@@ -1,6 +1,6 @@
 {
   "name": "college-os-desktop",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "college-os desktop app (macOS, Windows and Linux)",
   "main": "main.js",
   "private": true,

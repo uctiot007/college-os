@@ -38,7 +38,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="college-os API",
-    version="2.0.0",
+    version="2.0.1",
     description="Local-only backend for college-os. Every request needs the per-launch session token.",
     lifespan=lifespan,
     # The interactive docs would be reachable without the token; keep them off unless debugging.

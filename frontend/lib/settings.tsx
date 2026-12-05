@@ -20,11 +20,18 @@ interface SettingsContextValue {
 
 const SettingsContext = createContext<SettingsContextValue | null>(null);
 
+// Bumped when a default changes in a way saved settings should pick up once.
+const MIGRATION_KEY = "college-os.settings-migration";
+const MIGRATION = 3; // 2: glass blur became opt-in. 3: the Terminal look became the default.
+
 function loadStored(): SettingsState {
   if (typeof window === "undefined") return { ...DEFAULT_SETTINGS };
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { ...DEFAULT_SETTINGS };
+    if (!raw) {
+      window.localStorage.setItem(MIGRATION_KEY, String(MIGRATION));
+      return { ...DEFAULT_SETTINGS };
+    }
     const parsed = JSON.parse(raw) as Record<string, unknown>;
     const out: SettingsState = { ...DEFAULT_SETTINGS };
     for (const [k, v] of Object.entries(parsed)) {
@@ -32,9 +39,13 @@ function loadStored(): SettingsState {
       const clean = def ? coerce(def, v) : undefined;
       if (clean !== undefined) out[k] = clean;
     }
-    // Settings saved before the Terminal style existed: switch them over once, so the new
-    // look shows up. Picking another theme or "Classic" afterwards sticks.
-    if (!("workbench.uiStyle" in parsed)) out["workbench.colorTheme"] = DEFAULT_SETTINGS["workbench.colorTheme"];
+    if (Number(window.localStorage.getItem(MIGRATION_KEY) || 0) < MIGRATION) {
+      // Saved settings store every value, so older copies still carry the old defaults.
+      // Switch them over once; changing them back afterwards sticks.
+      out["workbench.glass"] = false; // 2: glass blur became opt-in
+      out["workbench.colorTheme"] = DEFAULT_SETTINGS["workbench.colorTheme"]; // 3: Terminal look
+      window.localStorage.setItem(MIGRATION_KEY, String(MIGRATION));
+    }
     return out;
   } catch {
     return { ...DEFAULT_SETTINGS };
@@ -56,7 +67,8 @@ export function applySettingsToDocument(settings: SettingsState, themeOverride?:
     "--cos-muted": theme.colors.muted,
     "--cos-accent": accent,
     "--cos-accent-hi": accentHi,
-    "--cos-blur": settings["workbench.glass"] ? "14px" : "0px",
+    // "none", not blur(0px): a zero blur still makes the browser composite a filter layer.
+    "--cos-backdrop": settings["workbench.glass"] ? "blur(14px)" : "none",
   };
   const font = settings["workbench.headingFont"];
   vars["--cos-heading-font"] =
@@ -69,7 +81,7 @@ export function applySettingsToDocument(settings: SettingsState, themeOverride?:
   root.dataset.cosMotion = String(settings["workbench.motion"]);
   root.dataset.cosCorners = String(settings["workbench.cornerStyle"]);
   root.dataset.cosDensity = String(settings["workbench.density"]);
-  root.dataset.cosStyle = String(settings["workbench.uiStyle"]);
+  root.dataset.cosStyle = "terminal";
 }
 
 export function SettingsProvider({ children }: { children: React.ReactNode }) {

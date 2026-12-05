@@ -25,7 +25,7 @@
   --cos-accent: #e78a4e;
   --cos-accent-hi: #f09b63;
   --cos-radius: 1rem;
-  --cos-blur: 14px;
+  --cos-backdrop: none;
   --cos-heading-font: var(--font-dot), monospace;
   color-scheme: dark;
 
@@ -74,6 +74,14 @@ body {
   background-image: var(--cos-grain);
   border: 1px solid color-mix(in srgb, var(--cos-fg) 22%, transparent);
   box-shadow: none;
+}
+
+/* Panels that redraw every frame (the constellation canvas) must not sit on a backdrop filter:
+   the GPU would re-blur the whole panel 60 times a second. Solid surface, same look. */
+.cos-solid-surface {
+  background-color: var(--cos-surface);
+  backdrop-filter: none;
+  contain: layout paint;
 }
 
 /* Floating layer: cards hover above the canvas and gently bob (motion setting permitting). */
@@ -169,10 +177,9 @@ body {
 .cos-lyric-line { transition: opacity 0.4s ease, transform 0.4s ease, color 0.4s ease; }
 
 /* ======================================================================================
-   EXPERIMENT: Terminal style (Settings → Appearance: UI Style).
-   A blend of a minimal monochrome phone OS (dot-matrix type, one red accent) and a market
-   data terminal (pure black, amber data, dense square panels, hairline rules).
-   Everything lives under [data-cos-style="terminal"], so "Classic" turns it all off.
+   Terminal look: a blend of a minimal monochrome phone OS (dot-matrix type, one red accent)
+   and a market data terminal (pure black, amber data, dense square panels, hairline rules).
+   The app always sets data-cos-style="terminal" on <html>.
    ====================================================================================== */
 [data-cos-style="terminal"] body {
   font-family: var(--font-mono), ui-monospace, monospace;
@@ -250,3 +257,19 @@ body {
 
 [data-cos-style="terminal"] .slim-scroll::-webkit-scrollbar-thumb { border-radius: 0; }
 [data-cos-style="terminal"] ::selection { background: var(--cos-fg); color: #000; }
+
+/* ---------- macOS desktop window chrome ---------- */
+/* Room for the traffic-light buttons (they sit at 16px, 16px) and a drag strip for moving the window. */
+html[data-desktop-mac="1"] .cos-shell {
+  padding-top: 40px;
+}
+.cos-titlebar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 34px;
+  z-index: 40;
+  -webkit-app-region: drag;
+  app-region: drag;
+}
