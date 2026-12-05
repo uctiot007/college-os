@@ -7,6 +7,7 @@
 
 mod backend;
 mod classroom;
+mod runtimes;
 
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
@@ -195,14 +196,19 @@ fn boot(app: AppHandle) {
         let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
         std::fs::create_dir_all(&data_dir).map_err(|e| e.to_string())?;
         let paths = backend::resolve_paths(app.path().resource_dir().ok());
+        // Looking for Node runs beside the port and keychain lookups.
+        let node = std::thread::spawn(runtimes::find_node);
         let port = backend::free_port().map_err(|e| e.to_string())?;
+        let store_key = store_key();
+        let node = node.join().ok().flatten();
         let shell = app.state::<Shell>();
         let mut be = backend::start(backend::StartOptions {
             port,
             data_dir: &data_dir,
             paths: &paths,
             api_token: &shell.api_token,
-            store_key: store_key(),
+            store_key,
+            node: node.as_deref(),
         })?;
         let healthy = be.wait_healthy(port, Duration::from_secs(30));
         *shell.backend.lock().unwrap() = Some(be);

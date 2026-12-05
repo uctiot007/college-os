@@ -84,6 +84,8 @@ pub struct StartOptions<'a> {
     pub paths: &'a Paths,
     pub api_token: &'a str,
     pub store_key: Option<String>,
+    /// Node 22+ for yt-dlp, when one was found.
+    pub node: Option<&'a Path>,
 }
 
 pub fn start(opts: StartOptions) -> Result<Backend, String> {
@@ -111,6 +113,20 @@ pub fn start(opts: StartOptions) -> Result<Backend, String> {
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::piped());
+    if let Some(node) = opts.node {
+        // The backend's own search (ytstream.js_runtimes) takes this first, and the folder goes
+        // on PATH for anything else that looks for node.
+        cmd.env("COLLEGE_OS_JS_RUNTIME", format!("node:{}", node.display()));
+        if let Some(dir) = node.parent() {
+            let mut dirs = vec![dir.to_path_buf()];
+            if let Some(path) = std::env::var_os("PATH") {
+                dirs.extend(std::env::split_paths(&path));
+            }
+            if let Ok(joined) = std::env::join_paths(dirs) {
+                cmd.env("PATH", joined);
+            }
+        }
+    }
     if let Some(key) = opts.store_key {
         cmd.env("COLLEGE_OS_STORE_KEY", key);
     }
