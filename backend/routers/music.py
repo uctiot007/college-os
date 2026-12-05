@@ -347,16 +347,20 @@ VIDEO_ID = Path(..., pattern=r"^[A-Za-z0-9_-]{11}$")
 
 
 @router.post("/stream/{video_id}/prepare")
-def prepare_stream(video_id: str = VIDEO_ID):
-    """Finds the song's audio stream and hands back a signed local URL for <audio>."""
+def prepare_stream(video_id: str = VIDEO_ID, alt: bool = Query(False)):
+    """Finds the song's audio stream and hands back a signed local URL for <audio>.
+    alt=true asks for a different format when the player couldn't open the first one."""
+    if alt:
+        with ytstream._lock:
+            ytstream._cache.pop(video_id + ":alt", None)
     try:
-        entry = ytstream.resolve(video_id)
+        entry = ytstream.resolve(video_id, alt)
     except ytstream.StreamError as exc:
         raise HTTPException(status_code=502, detail=str(exc))
     expires = int(time.time()) + STREAM_TICKET_SECONDS
     ticket = make_stream_ticket(video_id, expires)
     return {
-        "url": f"/api/music/stream/{video_id}?e={expires}&t={ticket}",
+        "url": f"/api/music/stream/{video_id}?e={expires}&t={ticket}" + ("&alt=1" if alt else ""),
         "mime": entry["mime"],
         "duration": entry["duration"],
     }
@@ -376,9 +380,9 @@ def prefetch_streams(payload: PrefetchPayload):
 
 
 @router.get("/stream/{video_id}")
-def stream_audio(request: Request, video_id: str = VIDEO_ID):
+def stream_audio(request: Request, video_id: str = VIDEO_ID, alt: bool = Query(False)):
     try:
-        upstream, entry = ytstream.open_stream(video_id, request.headers.get("range"))
+        upstream, entry = ytstream.open_stream(video_id, request.headers.get("range"), alt)
     except ytstream.StreamError as exc:
         raise HTTPException(status_code=502, detail=str(exc))
     headers = {"Accept-Ranges": "bytes", "Cache-Control": "no-store"}

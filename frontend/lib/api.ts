@@ -305,9 +305,9 @@ export const api = {
         thumbnail: track.thumbnail || "",
       }),
     }),
-  prepareMusicStream: (videoId: string) =>
+  prepareMusicStream: (videoId: string, alt = false) =>
     request<{ url: string; mime: string; duration: number }>(
-      `/api/music/stream/${encodeURIComponent(videoId)}/prepare`,
+      `/api/music/stream/${encodeURIComponent(videoId)}/prepare${alt ? "?alt=true" : ""}`,
       { method: "POST" }
     ),
   prefetchMusicStreams: (videoIds: string[]) =>

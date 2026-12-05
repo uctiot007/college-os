@@ -115,7 +115,13 @@ def audio_format(fallback: bool = False) -> str:
     the format YouTube serves fastest. The retry swaps the order, so it genuinely asks YouTube
     for something else. (Same idea as Noir, MIT.)"""
     containers = ("webm", "m4a") if fallback else ("m4a", "webm")
-    return "/".join([f"bestaudio[ext={c}]" for c in containers] + ["bestaudio"])
+    # Plain https files only: some songs also come as HLS playlists or DASH fragments, which a
+    # plain <audio> element behind the local proxy can't open ("Couldn't play this song's audio").
+    plain = "[protocol=https]"
+    return "/".join(
+        [f"bestaudio[ext={c}]{plain}" for c in containers]
+        + [f"bestaudio{plain}", f"best{plain}[vcodec!=none][height<=360]", "bestaudio"]
+    )
 
 
 def _cache_dir() -> Path:
@@ -231,45 +237,47 @@ def _extract(video_id: str, fallback: bool, cookiefile: Optional[str]) -> dict:
         return ydl.extract_info(f"https://music.youtube.com/watch?v={video_id}", download=False) or {}
 
 
-def resolve(video_id: str) -> dict:
+def resolve(video_id: str, alt: bool = False) -> dict:
     """Best audio-only stream for a song: {url, headers, mime, duration}. Cached until expiry.
 
     Tries anonymously, then with the other container, then (if signed in to YouTube Music
     in the app) with that sign-in, which unlocks age-restricted and account-only songs."""
     now = time.time()
+    key = video_id + (":alt" if alt else "")
     with _lock:
-        hit = _cache.get(video_id)
+        hit = _cache.get(key)
         if hit and hit["expires"] - 60 > now:
             return hit
 
     # If the same song is already being resolved (say, by a prefetch), wait for that instead.
     with _lock:
-        waiting = _inflight.get(video_id)
+        waiting = _inflight.get(key)
         if waiting is None:
-            _inflight[video_id] = threading.Event()
+            _inflight[key] = threading.Event()
     if waiting is not None:
         waiting.wait(timeout=45)
         with _lock:
-            hit = _cache.get(video_id)
+            hit = _cache.get(key)
         if hit:
             return hit
-        return resolve(video_id)
+        return resolve(video_id, alt)
     try:
-        return _resolve_now(video_id, now)
+        return _resolve_now(video_id, now, alt)
     finally:
         with _lock:
-            done = _inflight.pop(video_id, None)
+            done = _inflight.pop(key, None)
         if done:
             done.set()
 
 
-def _resolve_now(video_id: str, now: float) -> dict:
+def _resolve_now(video_id: str, now: float, alt: bool = False) -> dict:
     try:
         import yt_dlp  # noqa: F401
     except ImportError as exc:  # pragma: no cover - packaging problem
         raise StreamError("Direct playback isn't available in this build.") from exc
 
-    attempts = [(False, False), (True, False)]
+    # alt=True: the player couldn't open the first pick, so start from the other container.
+    attempts = [(True, False), (False, False)] if alt else [(False, False), (True, False)]
     cookie = _signed_in_cookie()
     if cookie:
         attempts.append((False, True))
@@ -302,21 +310,21 @@ def _resolve_now(video_id: str, now: float) -> dict:
     entry = {
         "url": url,
         "headers": {k: v for k, v in (info.get("http_headers") or {}).items() if k.lower() in {"user-agent", "accept", "accept-language", "origin", "referer"}},
-        "mime": "audio/webm" if info.get("ext") == "webm" else "audio/mp4",
+        "mime": "audio/webm" if info.get("ext") == "webm" else ("video/mp4" if (info.get("vcodec") or "none") != "none" else "audio/mp4"),
         "duration": info.get("duration") or 0,
         "expires": _expiry_of(url) or (now + 3600),
     }
     with _lock:
-        _cache[video_id] = entry
+        _cache[video_id + (":alt" if alt else "")] = entry
         if len(_cache) > 64:
             for k in sorted(_cache, key=lambda k: _cache[k]["expires"])[:16]:
                 _cache.pop(k, None)
     return entry
 
 
-def open_stream(video_id: str, range_header: Optional[str]):
+def open_stream(video_id: str, range_header: Optional[str], alt: bool = False):
     """Open the upstream audio, passing the player's Range through so seeking works."""
-    entry = resolve(video_id)
+    entry = resolve(video_id, alt)
     headers = dict(entry["headers"])
     if range_header and range_header.startswith("bytes=") and len(range_header) < 64:
         headers["Range"] = range_header
@@ -325,8 +333,8 @@ def open_stream(video_id: str, range_header: Optional[str]):
         # The link expired or was refused: resolve again once.
         resp.close()
         with _lock:
-            _cache.pop(video_id, None)
-        entry = resolve(video_id)
+            _cache.pop(video_id + (":alt" if alt else ""), None)
+        entry = resolve(video_id, alt)
         resp = requests.get(entry["url"], headers=headers, stream=True, timeout=(10, 30), allow_redirects=False)
     if resp.status_code not in (200, 206):
         resp.close()

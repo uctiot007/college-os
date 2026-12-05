@@ -19,7 +19,7 @@ class FakeUpstream:
         self.closed = True
 
 
-def _fake_resolve(video_id):
+def _fake_resolve(video_id, alt=False):
     return {"url": "https://rr1.googlevideo.com/videoplayback?expire=9999999999", "headers": {"User-Agent": "x"},
             "mime": "audio/webm", "duration": 200, "expires": 9999999999}
 
@@ -65,7 +65,7 @@ def test_stream_rejects_missing_forged_or_expired_tickets(client, monkeypatch):
 
 
 def test_prepare_reports_a_plain_error(client, monkeypatch):
-    def boom(video_id):
+    def boom(video_id, alt=False):
         raise ytstream.StreamError("This song is unavailable.")
 
     monkeypatch.setattr(ytstream, "resolve", boom)
@@ -134,6 +134,25 @@ def test_prefetch_resolves_upcoming_songs_once(client, monkeypatch):
     assert ytstream._cache["ccccccccccc"]["mime"] == "audio/mp4"
 
 
-def test_m4a_is_asked_for_first():
-    assert ytstream.audio_format().startswith("bestaudio[ext=m4a]")
-    assert ytstream.audio_format(True).startswith("bestaudio[ext=webm]")
+def test_m4a_is_asked_for_first_and_only_plain_files():
+    assert ytstream.audio_format().startswith("bestaudio[ext=m4a][protocol=https]")
+    assert ytstream.audio_format(True).startswith("bestaudio[ext=webm][protocol=https]")
+    # HLS playlists and DASH fragments can't be opened by <audio> behind the proxy.
+    choices = ytstream.audio_format().split("/")
+    assert all("[protocol=https]" in c for c in choices[:-1])
+
+
+def test_alt_prepare_asks_for_the_other_format_first(client, monkeypatch):
+    calls = []
+
+    def fake_extract(video_id, fallback, cookiefile):
+        calls.append(fallback)
+        return {"url": "https://rr1.googlevideo.com/videoplayback?expire=9999999999", "ext": "webm" if fallback else "m4a", "duration": 1}
+
+    ytstream._cache.clear()
+    monkeypatch.setattr(ytstream, "_extract", fake_extract)
+    monkeypatch.setattr(ytstream, "_signed_in_cookie", lambda: None)
+    assert client.post("/api/music/stream/ddddddddddd/prepare").json()["mime"] == "audio/mp4"
+    res = client.post("/api/music/stream/ddddddddddd/prepare?alt=true").json()
+    assert res["mime"] == "audio/webm" and res["url"].endswith("&alt=1")
+    assert calls == [False, True]
