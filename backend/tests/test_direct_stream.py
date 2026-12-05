@@ -1,0 +1,80 @@
+"""Direct audio for songs whose uploader blocks the embedded player."""
+import time
+
+from services import ytstream
+
+
+class FakeUpstream:
+    def __init__(self, status=206, body=b"OggS-audio-bytes"):
+        self.status_code = status
+        self.body = body
+        self.headers = {"Content-Type": "audio/webm", "Content-Length": str(len(body)), "Content-Range": f"bytes 0-{len(body)-1}/999"}
+        self.closed = False
+        self.sent_headers = None
+
+    def iter_content(self, chunk_size=1):
+        yield self.body
+
+    def close(self):
+        self.closed = True
+
+
+def _fake_resolve(video_id):
+    return {"url": "https://rr1.googlevideo.com/videoplayback?expire=9999999999", "headers": {"User-Agent": "x"},
+            "mime": "audio/webm", "duration": 200, "expires": 9999999999}
+
+
+def test_prepare_then_stream_with_ticket_and_range(client, monkeypatch):
+    seen = {}
+
+    def fake_get(url, headers=None, **kw):
+        seen["url"], seen["headers"] = url, headers
+        return FakeUpstream()
+
+    monkeypatch.setattr(ytstream, "resolve", _fake_resolve)
+    monkeypatch.setattr(ytstream.requests, "get", fake_get)
+
+    res = client.post("/api/music/stream/dQw4w9WgXcQ/prepare")
+    assert res.status_code == 200, res.text
+    url = res.json()["url"]
+    assert url.startswith("/api/music/stream/dQw4w9WgXcQ?e=")
+
+    # The <audio> element sends no session header: the ticket alone lets it in.
+    client.headers.pop("x-college-os-token", None)
+    audio = client.get(url, headers={"Range": "bytes=0-"})
+    assert audio.status_code == 206
+    assert audio.content == b"OggS-audio-bytes"
+    assert audio.headers["content-range"].startswith("bytes 0-")
+    assert seen["headers"]["Range"] == "bytes=0-"
+
+
+def test_stream_rejects_missing_forged_or_expired_tickets(client, monkeypatch):
+    monkeypatch.setattr(ytstream, "resolve", _fake_resolve)
+    client.headers.pop("x-college-os-token", None)
+    assert client.get("/api/music/stream/dQw4w9WgXcQ").status_code == 401
+    e = int(time.time()) + 60
+    assert client.get(f"/api/music/stream/dQw4w9WgXcQ?e={e}&t={'0'*64}").status_code == 401
+    from security import make_stream_ticket
+    old = int(time.time()) - 5
+    assert client.get(f"/api/music/stream/dQw4w9WgXcQ?e={old}&t={make_stream_ticket('dQw4w9WgXcQ', old)}").status_code == 401
+    # A ticket for one song doesn't open another.
+    t = make_stream_ticket("dQw4w9WgXcQ", e)
+    assert client.get(f"/api/music/stream/aaaaaaaaaaa?e={e}&t={t}").status_code == 401
+    # Tickets only open the stream route, nothing else.
+    assert client.get(f"/api/music/library?e={e}&t={t}").status_code == 401
+
+
+def test_prepare_reports_a_plain_error(client, monkeypatch):
+    def boom(video_id):
+        raise ytstream.StreamError("This song is unavailable.")
+
+    monkeypatch.setattr(ytstream, "resolve", boom)
+    res = client.post("/api/music/stream/dQw4w9WgXcQ/prepare")
+    assert res.status_code == 502
+    assert res.json()["detail"] == "This song is unavailable."
+
+
+def test_only_youtube_media_hosts_are_proxied():
+    assert ytstream._is_youtube_media_host("https://rr3---sn-abc.googlevideo.com/videoplayback?x=1")
+    assert not ytstream._is_youtube_media_host("https://evil.example/googlevideo.com")
+    assert not ytstream._is_youtube_media_host("http://rr3.googlevideo.com/videoplayback")

@@ -1,12 +1,16 @@
 from collections import Counter
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, Path, Query
+import time
+
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from database import get_db
 from models import MusicHistory, MusicLike, MusicPlaylist, MusicPlaylistTrack
-from services import ytm_session
+from security import STREAM_TICKET_SECONDS, make_stream_ticket
+from services import ytm_session, ytstream
 from services.ytmusic import (
     get_collection,
     get_home,
@@ -335,3 +339,42 @@ def log_history(payload: HistoryLogPayload, db: Session = Depends(get_db)):
     db.add(entry)
     db.commit()
     return {"logged": True, "id": entry.id}
+
+
+# ---- Direct audio for songs the embedded player refuses (uploader blocked embedding) ----
+
+VIDEO_ID = Path(..., pattern=r"^[A-Za-z0-9_-]{11}$")
+
+
+@router.post("/stream/{video_id}/prepare")
+def prepare_stream(video_id: str = VIDEO_ID):
+    """Finds the song's audio stream and hands back a signed local URL for <audio>."""
+    try:
+        entry = ytstream.resolve(video_id)
+    except ytstream.StreamError as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
+    expires = int(time.time()) + STREAM_TICKET_SECONDS
+    ticket = make_stream_ticket(video_id, expires)
+    return {
+        "url": f"/api/music/stream/{video_id}?e={expires}&t={ticket}",
+        "mime": entry["mime"],
+        "duration": entry["duration"],
+    }
+
+
+@router.get("/stream/{video_id}")
+def stream_audio(request: Request, video_id: str = VIDEO_ID):
+    try:
+        upstream, entry = ytstream.open_stream(video_id, request.headers.get("range"))
+    except ytstream.StreamError as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
+    headers = {"Accept-Ranges": "bytes", "Cache-Control": "no-store"}
+    for key in ("Content-Length", "Content-Range"):
+        if upstream.headers.get(key):
+            headers[key] = upstream.headers[key]
+    return StreamingResponse(
+        ytstream.iter_body(upstream),
+        status_code=upstream.status_code,
+        media_type=upstream.headers.get("Content-Type") or entry["mime"],
+        headers=headers,
+    )

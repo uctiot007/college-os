@@ -11,6 +11,7 @@ import React, {
 } from "react";
 import { BAR_COUNT, setMusicBars } from "@/lib/musicBars";
 import { api } from "@/lib/api";
+import { DirectAudioPlayer } from "@/lib/directAudio";
 import { FOCUS_TRACKS, FocusAudioEngine } from "@/lib/musicEngine";
 import type {
   MusicLibraryResponse,
@@ -149,6 +150,57 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
   const ytContainerRef = useRef<HTMLDivElement | null>(null);
   const ytPlayerRef = useRef<YTPlayer | null>(null);
   const ytReadyRef = useRef(false);
+  // The real YouTube embed, plus a direct-audio player for songs whose uploader blocks embedding
+  // (YouTube errors 101/150). ytPlayerRef points at a small facade that drives whichever is active.
+  const embedPlayerRef = useRef<YTPlayer | null>(null);
+  const directRef = useRef<DirectAudioPlayer | null>(null);
+  const directActiveRef = useRef(false);
+  const currentVideoIdRef = useRef<string | null>(null);
+  const audioSettingsRef = useRef({ volume: 65, rate: 1 });
+  const getDirect = () => {
+    if (!directRef.current) {
+      directRef.current = new DirectAudioPlayer(
+        (code) => window.dispatchEvent(new CustomEvent("music-yt-state", { detail: code })),
+        (message) => window.dispatchEvent(new CustomEvent("music-direct-error", { detail: message }))
+      );
+    }
+    return directRef.current;
+  };
+  const [playerFacade] = useState<YTPlayer>(() => ({
+    loadVideoById: (videoId: string, startSeconds?: number) => {
+      if (directActiveRef.current) {
+        directRef.current?.stop();
+        directActiveRef.current = false;
+      }
+      currentVideoIdRef.current = videoId;
+      embedPlayerRef.current?.loadVideoById(videoId, startSeconds);
+    },
+    playVideo: () => (directActiveRef.current ? directRef.current?.play() : embedPlayerRef.current?.playVideo()),
+    pauseVideo: () => (directActiveRef.current ? directRef.current?.pause() : embedPlayerRef.current?.pauseVideo()),
+    stopVideo: () => {
+      directRef.current?.stop();
+      directActiveRef.current = false;
+      embedPlayerRef.current?.stopVideo();
+    },
+    seekTo: (seconds: number, allowSeekAhead?: boolean) =>
+      directActiveRef.current ? directRef.current?.seekTo(seconds) : embedPlayerRef.current?.seekTo(seconds, allowSeekAhead),
+    setVolume: (v: number) => {
+      directRef.current?.setVolume(v);
+      embedPlayerRef.current?.setVolume(v);
+    },
+    setPlaybackRate: (rate: number) => {
+      directRef.current?.setPlaybackRate(rate);
+      embedPlayerRef.current?.setPlaybackRate(rate);
+    },
+    getCurrentTime: () =>
+      (directActiveRef.current ? directRef.current?.getCurrentTime() : embedPlayerRef.current?.getCurrentTime()) || 0,
+    getDuration: () =>
+      (directActiveRef.current ? directRef.current?.getDuration() : embedPlayerRef.current?.getDuration()) || 0,
+    destroy: () => {
+      directRef.current?.stop();
+      embedPlayerRef.current?.destroy();
+    },
+  }));
   const pendingVideoRef = useRef<string | null>(null);
 
   const [queue, setQueue] = useState<MusicTrack[]>(SYNTH_AS_TRACKS);
@@ -188,6 +240,9 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
   const [volume, setVolumeState] = useState(0.65);
   const [muted, setMuted] = useState(false);
   const [playbackRate, setPlaybackRateState] = useState(1);
+  useEffect(() => {
+    audioSettingsRef.current = { volume: muted ? 0 : Math.round(volume * 100), rate: playbackRate };
+  }, [muted, volume, playbackRate]);
   const [repeatMode, setRepeatMode] = useState<RepeatMode>("off");
   const [shuffle, setShuffle] = useState(false);
   const [automix, setAutomix] = useState(true);
@@ -229,8 +284,8 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (typeof window === "undefined") return;
     if (window.YT?.Player) {
-      if (ytContainerRef.current && !ytPlayerRef.current) {
-        ytPlayerRef.current = new window.YT.Player(ytContainerRef.current, {
+      if (ytContainerRef.current && !embedPlayerRef.current) {
+        embedPlayerRef.current = new window.YT.Player(ytContainerRef.current, {
           height: "100%",
           width: "100%",
           playerVars: {
@@ -244,6 +299,7 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
           },
           events: {
             onReady: (e) => {
+              ytPlayerRef.current = playerFacade;
               ytReadyRef.current = true;
               e.target.setVolume(muted ? 0 : Math.round(volume * 100));
               if (pendingVideoRef.current) {
@@ -271,8 +327,8 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
       document.head.appendChild(tag);
     }
     window.onYouTubeIframeAPIReady = () => {
-      if (!ytContainerRef.current || ytPlayerRef.current || !window.YT) return;
-      ytPlayerRef.current = new window.YT.Player(ytContainerRef.current, {
+      if (!ytContainerRef.current || embedPlayerRef.current || !window.YT) return;
+      embedPlayerRef.current = new window.YT.Player(ytContainerRef.current, {
         height: "100%",
         width: "100%",
         playerVars: {
@@ -286,7 +342,8 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
           },
         events: {
           onReady: (e) => {
-            ytReadyRef.current = true;
+            ytPlayerRef.current = playerFacade;
+              ytReadyRef.current = true;
             e.target.setVolume(muted ? 0 : Math.round(volume * 100));
             if (pendingVideoRef.current) {
               e.target.loadVideoById(pendingVideoRef.current);
@@ -303,7 +360,7 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
         },
       });
     };
-  }, [muted, volume]);
+  }, [muted, volume, playerFacade]);
 
   // Visualiser loop: moves only while music is really playing, shows a travelling "loading" wave
   // while a track is starting, and is still otherwise. It writes to its own small store so the
@@ -361,13 +418,35 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
     };
     const onError = (e: Event) => {
       const code = (e as CustomEvent<number>).detail;
+      const videoId = currentVideoIdRef.current;
+      if ((code === 101 || code === 150 || code === 5) && videoId && !directActiveRef.current) {
+        // The uploader blocks embedding: play the song's audio stream directly instead.
+        try {
+          embedPlayerRef.current?.stopVideo();
+        } catch {
+          // ignore
+        }
+        directActiveRef.current = true;
+        setPlaybackError(null);
+        setPlaybackState("loading");
+        setIsPlaying(true);
+        void getDirect().load(videoId, audioSettingsRef.current.volume, audioSettingsRef.current.rate);
+        return;
+      }
       setPlaybackError(youtubeErrorText(code));
       setPlaybackState("error");
       setIsPlaying(false);
     };
     window.addEventListener("music-yt-state", onState);
     window.addEventListener("music-yt-error", onError);
+    const onDirectError = (e: Event) => {
+      setPlaybackError((e as CustomEvent<string>).detail);
+      setPlaybackState("error");
+      setIsPlaying(false);
+    };
+    window.addEventListener("music-direct-error", onDirectError);
     return () => {
+      window.removeEventListener("music-direct-error", onDirectError);
       window.removeEventListener("music-yt-state", onState);
       window.removeEventListener("music-yt-error", onError);
     };
@@ -384,7 +463,7 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
       );
       setPlaybackState("error");
       setIsPlaying(false);
-    }, 20000);
+    }, 30000);
     return () => window.clearTimeout(t);
   }, [playbackState]);
 
@@ -412,6 +491,11 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
 
       if (track.video_id) {
         engineRef.current?.stop();
+        currentVideoIdRef.current = track.video_id;
+        if (directActiveRef.current) {
+          directRef.current?.stop();
+          directActiveRef.current = false;
+        }
         if (ytReadyRef.current && ytPlayerRef.current) {
           ytPlayerRef.current.loadVideoById(track.video_id);
           ytPlayerRef.current.setPlaybackRate(playbackRate);
@@ -499,6 +583,11 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
       startPlaybackForTrack(currentTrack);
       return;
     }
+    if (playbackState === "error" && !isSynthMode) {
+      // After a failure, Play retries the song from the start instead of poking a dead player.
+      startPlaybackForTrack(currentTrack);
+      return;
+    }
     if (isSynthMode) {
       if (isPlaying) {
         engineRef.current?.stop();
@@ -527,7 +616,7 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
       setIsPlaying(false);
       setPlaybackState("paused");
     }
-  }, [currentTrack, hasActiveSession, isPlaying, isSynthMode, startPlaybackForTrack]);
+  }, [currentTrack, hasActiveSession, isPlaying, isSynthMode, playbackState, startPlaybackForTrack]);
 
   const nextTrack = useCallback(() => {
     if (queue.length === 0) return;

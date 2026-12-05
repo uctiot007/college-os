@@ -237,8 +237,74 @@ test("music: waveform rests until YouTube really plays, shows a loading wave, an
   await page.getByRole("button", { name: "Pause" }).first().click(); // fake reports PAUSED
   await expect(viz).toHaveAttribute("data-mode", "idle");
 
-  await page.evaluate(() => (window as any).__yt.fail(150));
-  await expect(page.getByTestId("playback-error")).toContainText("doesn't allow this video");
+  await page.evaluate(() => (window as any).__yt.fail(100));
+  await expect(page.getByTestId("playback-error")).toContainText("removed or is private");
   await expect(viz).toHaveAttribute("data-mode", "idle");
   expect(errors).toEqual([]);
+});
+
+/** A short silent WAV, so the direct-audio path has something real to play. */
+function silentWav(seconds = 3, rate = 8000): Buffer {
+  const samples = seconds * rate;
+  const buf = Buffer.alloc(44 + samples);
+  buf.write("RIFF", 0); buf.writeUInt32LE(36 + samples, 4); buf.write("WAVE", 8);
+  buf.write("fmt ", 12); buf.writeUInt32LE(16, 16); buf.writeUInt16LE(1, 20); buf.writeUInt16LE(1, 22);
+  buf.writeUInt32LE(rate, 24); buf.writeUInt32LE(rate, 28); buf.writeUInt16LE(1, 32); buf.writeUInt16LE(8, 34);
+  buf.write("data", 36); buf.writeUInt32LE(samples, 40); buf.fill(128, 44);
+  return buf;
+}
+
+test("music: a song whose uploader blocks the embed plays through the direct audio stream", async ({ page }) => {
+  const errors = watchErrors(page);
+  const prepared: string[] = [];
+  const streamed: string[] = [];
+  let failNext = true;
+  await page.route("https://www.youtube.com/iframe_api", (route) => route.fulfill({ contentType: "text/javascript", body: FAKE_YT }));
+  await page.route("**/api/music/home**", (route) =>
+    route.fulfill({
+      json: {
+        offline: false, chips: [],
+        shelves: [{ title: "Test Shelf", items: ["blockedsong", "brokensong1"].map((id, i) => ({
+          kind: "song", video_id: id, browse_id: null, playlist_id: null, title: `Blocked ${i + 1}`,
+          artist: "Artist", album: "", duration: "0:03", thumbnail: "", subtitle: "Artist",
+        })) }],
+      },
+    })
+  );
+  await page.route("**/api/music/lyrics**", (route) => route.fulfill({ json: { source: null, plain: "", synced: [] } }));
+  await page.route("**/api/music/stream/*/prepare", (route) => {
+    const id = route.request().url().split("/stream/")[1].split("/")[0];
+    prepared.push(id);
+    if (failNext) return route.fulfill({ status: 502, json: { detail: "This song is unavailable." } });
+    return route.fulfill({ json: { url: `/api/music/stream/${id}?e=1&t=x`, mime: "audio/wav", duration: 3 } });
+  });
+  await page.route("**/api/music/stream/*?e=*", (route) => {
+    streamed.push(route.request().url());
+    return route.fulfill({ status: 200, contentType: "audio/wav", body: silentWav() });
+  });
+  await openApp(page);
+  await page.getByTestId("nav-music").evaluate((el) => (el as HTMLElement).click());
+
+  // First try: even the direct stream can't be had, so the reason is shown.
+  await page.getByText("Blocked 1").first().click();
+  await expect.poll(() => page.evaluate(() => (window as any).__yt.loaded)).toContain("blockedsong");
+  await page.evaluate(() => (window as any).__yt.fail(150)); // uploader blocked embedding
+  const viz = page.getByTestId("deck-visualizer");
+  await expect(page.getByTestId("playback-error")).toContainText("This song is unavailable.");
+  await expect(viz).toHaveAttribute("data-mode", "idle");
+
+  // Second try: the stream resolves and the song plays as audio.
+  failNext = false;
+  await page.getByRole("button", { name: "Play" }).first().click(); // Play after an error retries
+  await expect.poll(() => page.evaluate(() => (window as any).__yt.loaded.length)).toBe(2);
+  await page.evaluate(() => (window as any).__yt.fail(150));
+  await expect.poll(() => prepared.length).toBe(2);
+  await expect.poll(() => streamed.length).toBeGreaterThan(0);
+  await expect(viz).toHaveAttribute("data-mode", "playing");
+  await expect(page.getByTestId("playback-error")).toHaveCount(0);
+
+  // Pause drives the audio element, not the embed.
+  await page.getByRole("button", { name: "Pause" }).first().click();
+  await expect(viz).toHaveAttribute("data-mode", "idle");
+  expect(errors.filter((e) => !/502|Failed to load resource/.test(e))).toEqual([]);
 });

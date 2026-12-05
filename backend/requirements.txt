@@ -35,3 +35,5 @@ typing_extensions==4.16.0
 uritemplate==4.2.0
 urllib3==2.8.0
 uvicorn==0.55.0
+yt-dlp==2026.11.23
+yt-dlp-ejs==0.8.0

@@ -18,6 +18,9 @@ from __future__ import annotations
 import hmac
 import os
 import secrets
+import time
+import re
+import hashlib
 from pathlib import Path
 from typing import Iterable
 
@@ -31,6 +34,29 @@ ALLOWED_HOSTS = {"127.0.0.1", "localhost", "[::1]"}
 DEV_ORIGINS = {"http://localhost:3000", "http://127.0.0.1:3000"}
 # No request to this app is anywhere near this big (the OAuth client file is a few KB).
 MAX_BODY_BYTES = 1_000_000
+
+# <audio> can't send the session header, so direct song streams carry a short-lived signed
+# ticket instead. The key lives only in this process.
+_STREAM_KEY = secrets.token_bytes(32)
+_STREAM_PATH = re.compile(r"^/api/music/stream/([A-Za-z0-9_-]{11})$")
+STREAM_TICKET_SECONDS = 6 * 3600
+
+
+def make_stream_ticket(video_id: str, expires: int) -> str:
+    return hmac.new(_STREAM_KEY, f"{video_id}:{expires}".encode(), hashlib.sha256).hexdigest()
+
+
+def stream_ticket_ok(path: str, query: dict) -> bool:
+    m = _STREAM_PATH.match(path)
+    if not m:
+        return False
+    try:
+        expires = int(query.get("e", "0"))
+    except ValueError:
+        return False
+    if expires < time.time() or expires > time.time() + STREAM_TICKET_SECONDS + 60:
+        return False
+    return hmac.compare_digest(query.get("t", ""), make_stream_ticket(m.group(1), expires))
 
 CONTENT_SECURITY_POLICY = "; ".join(
     [
@@ -124,7 +150,8 @@ class LocalSecurityMiddleware(BaseHTTPMiddleware):
             return JSONResponse({"detail": "Chunked uploads are not accepted"}, status_code=411)
 
         path = request.url.path
-        if request.method != "OPTIONS" and path.startswith(PROTECTED_PREFIXES):
+        ticketed = request.method in ("GET", "HEAD") and stream_ticket_ok(path, dict(request.query_params))
+        if request.method != "OPTIONS" and path.startswith(PROTECTED_PREFIXES) and not ticketed:
             supplied = request.headers.get(TOKEN_HEADER, "")
             if not supplied or not hmac.compare_digest(supplied, self.token):
                 return JSONResponse({"detail": "Missing or invalid session token"}, status_code=401)

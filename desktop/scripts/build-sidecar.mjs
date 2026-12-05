@@ -123,6 +123,14 @@ const args = [
   "routers.settings",
   "--hidden-import",
   "security",
+  "--hidden-import",
+  "services.ytstream",
+  // Direct audio for songs that block the embedded player. yt-dlp's own PyInstaller hook
+  // brings in its extractors and the yt-dlp-ejs solver scripts.
+  "--hidden-import",
+  "yt_dlp",
+  "--collect-data",
+  "yt_dlp_ejs",
   "--collect-submodules",
   "cryptography",
   ...["tkinter", "IPython", "pytest", "lib2to3"].flatMap((m) => ["--exclude-module", m]),

@@ -305,6 +305,13 @@ export const api = {
         thumbnail: track.thumbnail || "",
       }),
     }),
+  prepareMusicStream: (videoId: string) =>
+    request<{ url: string; mime: string; duration: number }>(
+      `/api/music/stream/${encodeURIComponent(videoId)}/prepare`,
+      { method: "POST" }
+    ),
+  /** Turns a backend path into a full URL (the dev UI runs on another port). */
+  absoluteUrl: (path: string) => `${getApiBase()}${path}`,
   logMusicHistory: (track: MusicTrack, playedSeconds = 30) =>
     request<{ logged: boolean; id: number }>("/api/music/history", {
       method: "POST",
