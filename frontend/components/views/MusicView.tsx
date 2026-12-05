@@ -378,22 +378,8 @@ export function MusicView() {
           {/* Left: Now Playing Deck (Matching original MusicView look in warm tonality) */}
           <section
             className="dot-matrix-surface relative flex flex-col justify-between overflow-hidden rounded-2xl p-6 lg:col-span-7"
-            style={{
-              boxShadow: "inset 0 0 110px color-mix(in srgb, var(--cos-accent) 14%, transparent)",
-            }}
           >
-            <div
-              className="pointer-events-none absolute -left-20 -top-20 h-72 w-72 rounded-full blur-3xl transition-colors duration-700"
-              style={{ backgroundColor: "color-mix(in srgb, var(--cos-accent) 18%, transparent)" }}
-            />
-
-            <div className="relative z-10 flex flex-wrap items-center justify-between gap-3 border-b border-cos-fg/12 pb-4">
-              <div className="flex items-center gap-2">
-                <Radio className="h-4 w-4 text-cos-accent" />
-                <span className="font-mono-tech text-[11px] uppercase tracking-widest text-cos-fg">
-                  NOW PLAYING DECK
-                </span>
-              </div>
+            <div className="relative z-10 flex flex-wrap items-center justify-end gap-3">
 
               <div className="flex rounded-full border border-cos-fg/15 bg-cos-bg/75 p-0.5 font-mono-tech text-[11px]">
                 <button
@@ -634,7 +620,7 @@ export function MusicView() {
 
           {/* Right Panel: Up Next Queue / Synced Lyrics / Focus Synth Presets */}
           <aside className="dot-matrix-surface flex flex-col min-h-0 rounded-2xl p-4 lg:col-span-5">
-            <div className="flex items-center justify-between gap-2 border-b border-cos-fg/12 pb-3">
+            <div className="flex items-center justify-between gap-2 pb-1">
               <div className="flex rounded-full border border-cos-fg/15 bg-cos-bg/75 p-0.5 font-mono-tech text-[11px]">
                 {(
                   [
@@ -810,22 +796,17 @@ export function MusicView() {
       <div className="grid flex-1 min-h-0 grid-cols-1 gap-4 lg:grid-cols-12">
         {/* Left Sidebar */}
         <aside className="dot-matrix-surface flex flex-col min-h-0 rounded-2xl p-3.5 lg:col-span-3">
-          <div className="flex items-center justify-between border-b border-cos-fg/12 pb-2.5 px-1">
-            <div className="flex items-center gap-2">
-              <Disc3 className="h-4 w-4 text-cos-accent" />
-            </div>
-            {hasActiveSession && (
-              <button
-                type="button"
-                onClick={() => setDeckOpen(true)}
-                className="rounded-full border border-cos-accent/60 bg-cos-accent/15 px-2 py-0.5 font-mono-tech text-[10px] text-cos-accent"
-              >
-                DECK
-              </button>
-            )}
-          </div>
+          {hasActiveSession && (
+            <button
+              type="button"
+              onClick={() => setDeckOpen(true)}
+              className="mb-2 self-end rounded-full border border-cos-accent/60 bg-cos-accent/15 px-2 py-0.5 font-mono-tech text-[10px] text-cos-accent"
+            >
+              DECK
+            </button>
+          )}
 
-          <nav className="mt-2.5 space-y-1">
+          <nav className="space-y-1">
             {(
               [
                 { id: "home", label: "Home", icon: Home },

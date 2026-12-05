@@ -90,7 +90,7 @@ function CookiePasteDialog({
             initial={{ y: 16, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: 16, opacity: 0 }}
-            className="w-full max-w-lg rounded-3xl border border-cos-fg/15 bg-cos-surface p-6 text-cos-fg shadow-2xl"
+            className="w-full max-w-lg rounded-3xl border border-cos-fg/15 bg-cos-surface p-6 text-cos-fg"
           >
             <div className="mb-4 flex items-center justify-between">
               <div className="flex items-center gap-2">

@@ -252,7 +252,7 @@ export function CommandPalette({
             transition={{ duration: 0.16 }}
             onClick={(e) => e.stopPropagation()}
             onKeyDown={handleKeyDown}
-            className="w-full max-w-lg overflow-hidden rounded-2xl border border-cos-fg/20 bg-cos-surface shadow-[0_30px_90px_rgba(0,0,0,0.9)]"
+            className="w-full max-w-lg overflow-hidden rounded-2xl border border-cos-fg/20 bg-cos-surface"
           >
             <div className="flex items-center gap-3 border-b border-cos-fg/15 px-4 py-3.5">
               <Search className="h-4 w-4 text-cos-muted" />

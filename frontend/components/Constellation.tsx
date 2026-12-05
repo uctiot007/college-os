@@ -364,11 +364,13 @@ export function Constellation({ data, today, show, labels, motion, greetingName,
         ctx.globalAlpha = on ? 1 : 0.15;
         const pulse = n.hot && motion !== "off" ? 1 + 0.25 * Math.sin(t * 3 + n.phase) : 1;
         if (n.hot || n.id === hover) {
-          ctx.fillStyle = palette.accent;
-          ctx.globalAlpha = (on ? 0.18 : 0.04) * pulse;
+          // A thin inked ring, like a pen circling a date, instead of a glowing halo.
+          ctx.strokeStyle = palette.accent;
+          ctx.lineWidth = 1;
+          ctx.globalAlpha = on ? 0.75 : 0.12;
           ctx.beginPath();
-          ctx.arc(n.x, n.y, n.r * 2.6 * pulse, 0, Math.PI * 2);
-          ctx.fill();
+          ctx.arc(n.x, n.y, n.r * 2.1 * pulse, 0, Math.PI * 2);
+          ctx.stroke();
           ctx.globalAlpha = on ? 1 : 0.15;
         }
         if (n.kind === "self" || n.kind === "hub") {
@@ -512,7 +514,7 @@ export function Constellation({ data, today, show, labels, motion, greetingName,
       />
       {hoverLabel && (
         <div
-          className="pointer-events-none absolute -translate-x-1/2 -translate-y-full rounded-full border border-cos-fg/20 bg-cos-surface/95 px-2.5 py-1 font-mono-tech text-[10px] text-cos-fg shadow-lg"
+          className="pointer-events-none absolute -translate-x-1/2 -translate-y-full rounded-full border border-cos-fg/20 bg-cos-surface px-2.5 py-1 font-mono-tech text-[10px] text-cos-fg"
           style={{ left: hoverLabel.x, top: hoverLabel.y }}
         >
           {truncate(hoverLabel.text, 60)}

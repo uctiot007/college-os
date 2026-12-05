@@ -152,7 +152,7 @@ export function SetupWizard({ open, onClose, onChanged }: SetupWizardProps) {
             initial={{ y: 16 }}
             animate={{ y: 0 }}
             onClick={(e) => e.stopPropagation()}
-            className="slim-scroll max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-cos-fg/20 bg-cos-surface p-6 shadow-2xl"
+            className="slim-scroll max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-cos-fg/20 bg-cos-surface p-6"
             data-testid="setup-wizard"
           >
             <div className="flex items-start justify-between gap-4">

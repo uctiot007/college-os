@@ -411,7 +411,7 @@ function FocusPanel() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -8, scale: 0.98 }}
             transition={{ duration: 0.18 }}
-            className="dot-matrix-surface fixed right-4 top-16 z-[70] w-[min(380px,calc(100vw-2rem))] rounded-3xl p-5 text-cos-fg shadow-2xl backdrop-blur-xl sm:right-6"
+            className="dot-matrix-surface fixed right-4 top-16 z-[70] w-[min(380px,calc(100vw-2rem))] rounded-3xl p-5 text-cos-fg sm:right-6"
           >
             <div className="mb-4 flex items-center justify-between">
               <div className="flex items-center gap-2">

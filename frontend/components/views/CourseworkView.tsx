@@ -2,14 +2,12 @@
 
 import React, { useMemo, useState } from "react";
 import {
-  BookOpen,
   CheckCircle2,
   Clock,
   ExternalLink,
   Link2,
   RefreshCw,
   Save,
-  StickyNote,
 } from "lucide-react";
 import type { AssignmentItem, CourseItem, CourseNote } from "@/lib/types";
 import { ClassroomLauncher } from "../ClassroomLauncher";
@@ -152,14 +150,7 @@ function DeadlinesPane({
     <div className="grid flex-1 min-h-0 grid-cols-1 gap-4 lg:grid-cols-12">
       {/* Courses List */}
       <aside className="dot-matrix-surface flex flex-col min-h-0 rounded-2xl p-4 lg:col-span-3">
-        <div className="flex items-center justify-between border-b border-cos-fg/12 pb-2.5">
-          <span className="font-mono-tech text-[11px] uppercase tracking-widest text-cos-muted">
-            ACTIVE COURSES ({courses.length})
-          </span>
-          <BookOpen className="h-3.5 w-3.5 text-cos-muted" />
-        </div>
-
-        <div className="mt-3 flex-1 space-y-1.5 overflow-y-auto slim-scroll pr-1">
+        <div className="flex-1 space-y-1.5 overflow-y-auto slim-scroll pr-1">
           <button
             type="button"
             onClick={() => setSelectedCourseId("ALL")}
@@ -212,17 +203,7 @@ function DeadlinesPane({
 
       {/* Assignments Stream */}
       <div className="dot-matrix-surface flex flex-col min-h-0 rounded-2xl p-4 lg:col-span-6">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-cos-fg/12 pb-3">
-          <div>
-            <div className="font-mono-tech text-[10px] uppercase tracking-widest text-cos-muted">
-              DEADLINE QUEUE // SORTED BY EARLIEST
-            </div>
-            <h2 className="font-dot text-lg text-cos-fg">
-              {selectedCourseId === "ALL"
-                ? "ALL ASSIGNMENTS"
-                : activeCourse?.name || "COURSEWORK"}
-            </h2>
-          </div>
+        <div className="flex flex-wrap items-center justify-end gap-2">
 
           <div className="flex rounded-full border border-cos-fg/15 bg-cos-bg/75 p-0.5 font-mono-tech text-[11px]">
             {(["all", "pending", "submitted"] as const).map((f) => (
@@ -348,17 +329,9 @@ function DeadlinesPane({
 
       {/* Quick Subject Notes */}
       <aside className="dot-matrix-surface flex flex-col min-h-0 rounded-2xl p-4 lg:col-span-3">
-        <div className="flex items-center justify-between border-b border-cos-fg/12 pb-2.5">
-          <div className="flex items-center gap-1.5">
-            <StickyNote className="h-3.5 w-3.5 text-cos-accent" />
-            <span className="font-mono-tech text-[11px] uppercase tracking-widest text-cos-fg">
-              SUBJECT NOTES
-            </span>
-          </div>
-          {savedNotice && (
-            <span className="font-mono-tech text-[10px] text-emerald-400">SAVED</span>
-          )}
-        </div>
+        {savedNotice && (
+          <span className="self-end font-mono-tech text-[10px] text-emerald-400">SAVED</span>
+        )}
 
         {activeCourse ? (
           <div className="mt-3 flex flex-1 flex-col min-h-0">

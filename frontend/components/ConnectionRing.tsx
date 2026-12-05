@@ -64,7 +64,7 @@ export function ConnectionRing({
         <span
           className={`relative h-3 w-3 rounded-full transition-colors ${
             auth.connected
-              ? "bg-emerald-400 shadow-[0_0_12px_rgba(52,211,153,0.85)]"
+              ? "bg-emerald-400"
               : "bg-cos-accent pulse-accent"
           }`}
         />
@@ -90,7 +90,7 @@ export function ConnectionRing({
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -8, scale: 0.96 }}
               transition={{ duration: 0.18 }}
-              className="absolute right-0 top-14 z-50 w-[340px] sm:w-[380px] rounded-2xl border border-cos-fg/20 bg-cos-surface p-5 shadow-[0_24px_60px_rgba(0,0,0,0.85)]"
+              className="absolute right-0 top-14 z-50 w-[340px] sm:w-[380px] rounded-2xl border border-cos-fg/20 bg-cos-surface p-5"
             >
               <div className="flex items-start justify-between gap-3 border-b border-cos-fg/15 pb-3.5">
                 <div>

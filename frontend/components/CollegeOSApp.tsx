@@ -478,7 +478,6 @@ function CollegeOSShell() {
         onClick={() => setView(card.id)}
         data-testid={clone ? undefined : `nav-${card.id}`}
         tabIndex={clone ? -1 : undefined}
-        style={card.isMusic && isPlaying ? { boxShadow: "inset 0 0 60px color-mix(in srgb, var(--cos-accent) 14%, transparent)" } : undefined}
         className={`dot-matrix-surface cos-density-pad group relative flex items-center justify-between gap-3 rounded-2xl text-left hover:border-cos-accent/60 active:scale-[0.99] ${
           compact ? "mr-3 w-[300px] shrink-0 px-4 py-3" : "cos-float px-5 py-4"
         }`}
@@ -523,7 +522,6 @@ function CollegeOSShell() {
 
   return (
     <div className="dot-matrix-bg relative min-h-screen lg:h-screen lg:overflow-hidden text-cos-fg flex flex-col p-4 sm:p-6">
-      <div className="cos-aurora" aria-hidden />
       {backendError && (
         <div className="relative z-10 mb-3 flex items-center justify-between rounded-xl border border-cos-accent/50 bg-cos-accent/15 px-4 py-2 font-mono-tech text-xs text-cos-accent">
           <span>BACKEND OFFLINE // {backendError}</span>
@@ -589,8 +587,7 @@ function CollegeOSShell() {
               {layout === "constellation" ? (
                 <>
                   <section className="dot-matrix-surface relative flex min-h-[300px] flex-1 flex-col overflow-hidden rounded-2xl">
-                    <div className="pointer-events-none absolute left-4 right-4 top-3 z-10 flex items-center justify-between font-mono-tech text-[10px] tracking-[0.18em] text-cos-muted">
-                      <span>CONSTELLATION</span>
+                    <div className="pointer-events-none absolute right-4 top-3 z-10 flex items-center font-mono-tech text-[10px] tracking-[0.18em] text-cos-muted">
                       <span className="flex items-center gap-3">
                         <span className="flex items-center gap-1.5">
                           <span className="glyph-dot" data-hot="true" /> DUE SOON
@@ -764,7 +761,7 @@ function CollegeOSShell() {
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 12 }}
-            className="fixed bottom-6 left-1/2 z-[80] flex max-w-md -translate-x-1/2 items-center gap-3 rounded-2xl border border-cos-accent/40 bg-cos-surface/95 px-4 py-2.5 text-xs text-cos-fg shadow-xl backdrop-blur"
+            className="fixed bottom-6 left-1/2 z-[80] flex max-w-md -translate-x-1/2 items-center gap-3 rounded-2xl border border-cos-accent/40 bg-cos-surface px-4 py-2.5 text-xs text-cos-fg"
           >
             <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-cos-accent" />
             <span className="min-w-0 flex-1">{notice}</span>

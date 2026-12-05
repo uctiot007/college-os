@@ -7,7 +7,6 @@ import {
   Check,
   ExternalLink,
   Link2,
-  Mail,
   Plus,
   RefreshCw,
   Trash2,
@@ -79,21 +78,13 @@ export function RemindersView({
     <div className="grid flex-1 min-h-0 grid-cols-1 gap-4 lg:grid-cols-12">
       {/* Left: Unified Reminders */}
       <section className="dot-matrix-surface flex flex-col min-h-0 rounded-2xl p-4 lg:col-span-6">
-        <div className="flex items-center justify-between border-b border-cos-fg/12 pb-3">
-          <div>
-            <div className="font-mono-tech text-[10px] uppercase tracking-widest text-cos-muted">
-              TASK QUEUE // TODAY FEEDS CAROUSEL
-            </div>
-            <h2 className="font-dot text-lg text-cos-fg">REMINDERS ({reminders.length})</h2>
-          </div>
-          {toast && (
-            <span className="rounded-full border border-emerald-400/40 bg-emerald-400/15 px-2.5 py-0.5 font-mono-tech text-[10px] text-emerald-300">
-              {toast}
-            </span>
-          )}
-        </div>
+        {toast && (
+          <span className="mb-2 self-end rounded-full border border-emerald-400/40 bg-emerald-400/15 px-2.5 py-0.5 font-mono-tech text-[10px] text-emerald-300">
+            {toast}
+          </span>
+        )}
 
-        <form onSubmit={handleSubmit} className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-12">
+        <form onSubmit={handleSubmit} className="grid grid-cols-1 gap-2 sm:grid-cols-12">
           <input
             type="text"
             required
@@ -202,15 +193,6 @@ export function RemindersView({
 
       {/* Right: Filtered College Gmail Feed */}
       <section className="dot-matrix-surface flex flex-col min-h-0 rounded-2xl p-4 lg:col-span-6">
-        <div className="flex items-center justify-between border-b border-cos-fg/12 pb-3">
-          <div>
-            <div className="font-mono-tech text-[10px] uppercase tracking-widest text-cos-muted">
-              GMAIL FILTER // ASSIGNMENT, EXAM, LECTURE, DEADLINE, QUIZ, NOTICE
-            </div>
-            <h2 className="font-dot text-lg text-cos-fg">COLLEGE MAIL ({emails.length})</h2>
-          </div>
-          <Mail className="h-4 w-4 text-cos-muted" />
-        </div>
 
         {!connected ? (
           <div className="flex flex-1 flex-col items-center justify-center text-center p-6">

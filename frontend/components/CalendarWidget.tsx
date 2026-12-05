@@ -183,17 +183,8 @@ export function CalendarWidget({
       aria-label="Calendar Workspace"
       className="dot-matrix-surface relative flex h-full flex-col rounded-2xl p-4 sm:p-5 overflow-hidden"
     >
-      {/* Header Row with Dot-Matrix CALENDAR & Double Underline */}
-      <div className="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-cos-fg/12">
-        <div>
-          <h1 className="font-dot text-2xl sm:text-3xl tracking-[0.14em] text-cos-fg leading-none">
-            CALENDAR
-          </h1>
-          <div className="mt-1.5 flex flex-col gap-[3px]">
-            <div className="h-[2px] w-40 bg-cos-fg/85" />
-            <div className="h-[2px] w-24 bg-cos-accent" />
-          </div>
-        </div>
+      {/* Controls only: no title bar across the top of the block. */}
+      <div className="flex flex-wrap items-center justify-end gap-3 pb-1">
 
         <div className="flex items-center gap-2">
           <div className="flex rounded-full border border-cos-fg/15 bg-cos-bg/75 p-0.5 font-mono-tech text-[11px]">
@@ -280,7 +271,7 @@ export function CalendarWidget({
                     gridMode === "week" ? "h-24" : "min-h-[42px]"
                   } ${
                     isSelected
-                      ? "border-cos-fg bg-cos-fg/12 shadow-[0_0_20px_color-mix(in_srgb,var(--cos-fg)_8%,transparent)]"
+                      ? "border-cos-fg bg-cos-fg/12"
                       : isToday
                       ? "border-cos-accent/75 bg-cos-accent/12"
                       : "border-cos-fg/[0.08] bg-cos-bg/55 hover:border-cos-fg/30 hover:bg-cos-fg/[0.05]"
@@ -341,11 +332,8 @@ export function CalendarWidget({
 
         {/* Selected Date Agenda & Inline + Add Event */}
         <div className="md:col-span-5 flex flex-col min-h-0 rounded-xl border border-cos-fg/12 bg-cos-bg/65 p-3">
-          <div className="flex items-center justify-between gap-2 border-b border-cos-fg/12 pb-2">
+          <div className="flex items-center justify-between gap-2 pb-1">
             <div>
-              <div className="font-mono-tech text-[10px] uppercase tracking-widest text-cos-muted">
-                {selectedDate === today ? "TODAY // AGENDA" : "SELECTED DATE"}
-              </div>
               <div className="font-dot text-base text-cos-fg">
                 {parseDateKey(selectedDate).toLocaleDateString("en-US", {
                   weekday: "short",

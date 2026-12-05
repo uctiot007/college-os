@@ -296,7 +296,7 @@ export function SettingsPanel({ open, onClose, onOpenSetup, initialQuery = "" }:
             animate={{ y: 0, scale: 1 }}
             exit={{ y: 12, opacity: 0 }}
             onClick={(e) => e.stopPropagation()}
-            className="flex h-[min(760px,92vh)] w-full max-w-5xl flex-col overflow-hidden rounded-3xl border border-cos-fg/20 bg-cos-surface shadow-2xl"
+            className="flex h-[min(760px,92vh)] w-full max-w-5xl flex-col overflow-hidden rounded-3xl border border-cos-fg/20 bg-cos-surface"
             data-testid="settings-panel"
           >
             <header className="flex items-center gap-3 border-b border-cos-fg/10 px-5 py-3">

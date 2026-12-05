@@ -17,8 +17,6 @@ export function TiltCard({ enabled, maxTilt = 5, className = "", style, children
     const px = (e.clientX - rect.left) / rect.width - 0.5;
     const py = (e.clientY - rect.top) / rect.height - 0.5;
     ref.current.style.transform = `perspective(700px) rotateX(${(-py * maxTilt).toFixed(2)}deg) rotateY(${(px * maxTilt).toFixed(2)}deg) translateZ(0)`;
-    ref.current.style.setProperty("--glare-x", `${((px + 0.5) * 100).toFixed(1)}%`);
-    ref.current.style.setProperty("--glare-y", `${((py + 0.5) * 100).toFixed(1)}%`);
   };
 
   const onLeave = () => {
@@ -31,12 +29,7 @@ export function TiltCard({ enabled, maxTilt = 5, className = "", style, children
       onPointerMove={onMove}
       onPointerLeave={onLeave}
       className={`cos-tilt ${className}`}
-      style={{
-        ...style,
-        backgroundImage: enabled
-          ? "radial-gradient(220px circle at var(--glare-x, 50%) var(--glare-y, 50%), color-mix(in srgb, var(--cos-fg) 7%, transparent), transparent 60%)"
-          : undefined,
-      }}
+      style={style}
       {...rest}
     >
       {children}

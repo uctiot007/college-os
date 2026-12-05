@@ -81,11 +81,7 @@ export function HobbiesView({
     <div className="flex flex-1 flex-col min-h-0 gap-4">
       <div className="dot-matrix-surface flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3">
         <div className="flex flex-wrap items-center gap-6">
-          <div>
-            <div className="font-mono-tech text-[10px] text-cos-muted">PERSONAL SANDBOX</div>
-            <div className="font-dot text-sm text-cos-fg">OFF-CAMPUS PROJECTS & STREAKS</div>
-          </div>
-          <div className="flex items-center gap-4 border-l border-cos-fg/15 pl-4 font-mono-tech text-xs">
+          <div className="flex items-center gap-4 font-mono-tech text-xs">
             <span className="flex items-center gap-1.5 text-cos-fg">
               <Flame className="h-3.5 w-3.5 text-cos-accent" />
               {totalStreaks} TOTAL STREAK DAYS
@@ -169,8 +165,9 @@ export function HobbiesView({
               key={col.key}
               className="dot-matrix-surface flex flex-col min-h-0 rounded-2xl p-3.5"
             >
-              <div className="flex items-center justify-between border-b border-cos-fg/12 pb-2.5">
-                <span className="font-mono-tech text-[11px] uppercase tracking-widest text-cos-fg">
+              {/* Column name stays as a small margin note so the board still reads; no title bar. */}
+              <div className="flex items-center justify-between">
+                <span className="font-mono-tech text-[10px] uppercase tracking-widest text-cos-muted">
                   {col.label}
                 </span>
                 <span className="rounded-full border border-cos-fg/18 px-2 py-0.5 font-mono-tech text-[10px] text-cos-muted">
