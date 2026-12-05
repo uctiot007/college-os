@@ -28,6 +28,9 @@ export class DirectAudioPlayer {
   private audio: HTMLAudioElement;
   private loadToken = 0;
   private realSrc = "";
+  private started = false;
+  private retried = false;
+  private retry: (() => void) | null = null;
 
   constructor(
     private onState: (code: number) => void,
@@ -37,19 +40,36 @@ export class DirectAudioPlayer {
     this.audio.preload = "auto";
     // Events from the silent placeholder, or from a song that was already replaced, are ignored.
     const live = () => this.realSrc !== "" && this.audio.currentSrc === this.realSrc;
-    this.audio.addEventListener("playing", () => live() && this.onState(1));
+    this.audio.addEventListener("playing", () => {
+      if (!live()) return;
+      this.started = true;
+      this.onState(1);
+    });
     this.audio.addEventListener("pause", () => {
       if (live() && !this.audio.ended) this.onState(2);
     });
     this.audio.addEventListener("waiting", () => live() && this.onState(3));
     this.audio.addEventListener("ended", () => live() && this.onState(0));
     this.audio.addEventListener("error", () => {
-      if (live()) this.onError("The song's audio stream stopped. Try playing it again.");
+      if (!live()) return;
+      // The player couldn't open this format: ask once for a different one.
+      if (!this.started && this.retry) return this.retry();
+      this.onError("The song's audio stream stopped. Try playing it again.");
     });
   }
 
-  async load(videoId: string, volume0to100: number, rate: number, startSeconds = 0): Promise<void> {
+  async load(videoId: string, volume0to100: number, rate: number, startSeconds = 0, alt = false): Promise<void> {
     const token = ++this.loadToken;
+    this.started = false;
+    if (!alt) this.retried = false;
+    this.retry =
+      alt || this.retried
+        ? null
+        : () => {
+            this.retried = true;
+            this.retry = null;
+            void this.load(videoId, volume0to100, rate, startSeconds, true);
+          };
     // Stop whatever was playing right now, not when the next song is ready.
     this.realSrc = "";
     this.audio.pause();
@@ -57,7 +77,7 @@ export class DirectAudioPlayer {
     void this.audio.play().catch(() => {});
     this.onState(3);
     try {
-      const prepared = await api.prepareMusicStream(videoId);
+      const prepared = await api.prepareMusicStream(videoId, alt);
       if (token !== this.loadToken) return; // another song was picked meanwhile
       const src = api.absoluteUrl(prepared.url);
       this.audio.src = src;
@@ -74,7 +94,14 @@ export class DirectAudioPlayer {
         return;
       }
       if (e?.name === "AbortError") return; // replaced by a newer load
-      this.onError(e?.detail || "Couldn't play this song's audio.");
+      if (!e?.detail && this.retry) return this.retry(); // the format, not the song: try another
+      const code = this.audio.error?.code;
+      this.onError(
+        e?.detail ||
+          (code === 4
+            ? "This song's audio format can't be played here."
+            : `Couldn't play this song's audio${e?.name ? ` (${e.name})` : ""}.`)
+      );
     }
   }
 

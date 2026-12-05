@@ -377,3 +377,40 @@ test("music: a new song silences the old one at once, and hovering a song starts
   expect(await page.evaluate(() => (window as any).__yt.loaded)).toEqual([]);
   expect(errors).toEqual([]);
 });
+
+test("music: when the player can't open a song's format, another format is fetched and plays", async ({ page }) => {
+  const errors = watchErrors(page);
+  const prepares: string[] = [];
+  await page.route("https://www.youtube.com/iframe_api", (route) => route.fulfill({ contentType: "text/javascript", body: FAKE_YT }));
+  await page.route("**/api/music/home**", (route) =>
+    route.fulfill({
+      json: {
+        offline: false, chips: [],
+        shelves: [{ title: "Test Shelf", items: [{
+          kind: "song", video_id: "cruxdeluxe1", browse_id: null, playlist_id: null, title: "Crux Track",
+          artist: "Djo", album: "The Crux Deluxe", duration: "0:30", thumbnail: "", subtitle: "Djo",
+        }] }],
+      },
+    })
+  );
+  await page.route("**/api/music/lyrics**", (route) => route.fulfill({ json: { source: null, plain: "", synced: [] } }));
+  await page.route("**/api/music/stream/prefetch", (route) => route.fulfill({ json: { queued: 0 } }));
+  await page.route("**/api/music/stream/*/prepare**", (route) => {
+    const alt = route.request().url().includes("alt=true");
+    prepares.push(alt ? "alt" : "first");
+    return route.fulfill({ json: { url: `/api/music/stream/cruxdeluxe1?e=1&t=x${alt ? "&alt=1" : ""}`, mime: "audio/mp4", duration: 30 } });
+  });
+  await page.route("**/api/music/stream/cruxdeluxe1?e=*", (route) =>
+    route.request().url().includes("alt=1")
+      ? route.fulfill({ status: 200, contentType: "audio/wav", body: silentWav(30) })
+      : route.fulfill({ status: 200, contentType: "audio/mp4", body: Buffer.from("not really audio") })
+  );
+  await openApp(page);
+  await page.getByTestId("nav-music").evaluate((el) => (el as HTMLElement).click());
+  await page.getByText("Crux Track").first().click();
+  await expect(page.getByTestId("deck-visualizer")).toHaveAttribute("data-mode", "playing");
+  expect(prepares).toEqual(["first", "alt"]);
+  await expect(page.getByTestId("playback-error")).toHaveCount(0);
+  expect(await page.evaluate(() => (window as any).__yt.loaded)).toEqual([]);
+  expect(errors).toEqual([]);
+});
