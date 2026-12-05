@@ -218,6 +218,8 @@ test("music: waveform rests until YouTube really plays, shows a loading wave, an
     })
   );
   await page.route("**/api/music/lyrics**", (route) => route.fulfill({ json: { source: null, plain: "", synced: [] } }));
+  // The direct stream fails here, so YouTube's player takes over as the backup.
+  await page.route("**/api/music/stream/*/prepare", (route) => route.fulfill({ status: 502, json: { detail: "Couldn't reach YouTube." } }));
   await openApp(page);
   await page.getByTestId("nav-music").evaluate((el) => (el as HTMLElement).click());
   await page.getByText("Song 1").first().click();
@@ -238,7 +240,8 @@ test("music: waveform rests until YouTube really plays, shows a loading wave, an
   await expect(viz).toHaveAttribute("data-mode", "idle");
 
   await page.evaluate(() => (window as any).__yt.fail(100));
-  await expect(page.getByTestId("playback-error")).toContainText("removed or is private");
+  // Both ways failed: the direct stream's reason is the useful one.
+  await expect(page.getByTestId("playback-error")).toContainText("Couldn't reach YouTube.");
   await expect(viz).toHaveAttribute("data-mode", "idle");
   expect(errors).toEqual([]);
 });
@@ -254,7 +257,7 @@ function silentWav(seconds = 3, rate = 8000): Buffer {
   return buf;
 }
 
-test("music: a song whose uploader blocks the embed plays through the direct audio stream", async ({ page }) => {
+test("music: songs stream directly (even ones the uploader blocks from embeds), with YouTube's player as backup", async ({ page }) => {
   const errors = watchErrors(page);
   const prepared: string[] = [];
   const streamed: string[] = [];
@@ -285,23 +288,23 @@ test("music: a song whose uploader blocks the embed plays through the direct aud
   await openApp(page);
   await page.getByTestId("nav-music").evaluate((el) => (el as HTMLElement).click());
 
-  // First try: even the direct stream can't be had, so the reason is shown.
+  // First try: the direct stream fails, YouTube's player is tried, and it refuses too.
   await page.getByText("Blocked 1").first().click();
+  await expect.poll(() => prepared).toContain("blockedsong");
   await expect.poll(() => page.evaluate(() => (window as any).__yt.loaded)).toContain("blockedsong");
   await page.evaluate(() => (window as any).__yt.fail(150)); // uploader blocked embedding
   const viz = page.getByTestId("deck-visualizer");
   await expect(page.getByTestId("playback-error")).toContainText("This song is unavailable.");
   await expect(viz).toHaveAttribute("data-mode", "idle");
 
-  // Second try: the stream resolves and the song plays as audio.
+  // Second try: the direct stream works, and the song plays without the YouTube player.
   failNext = false;
   await page.getByRole("button", { name: "Play" }).first().click(); // Play after an error retries
-  await expect.poll(() => page.evaluate(() => (window as any).__yt.loaded.length)).toBe(2);
-  await page.evaluate(() => (window as any).__yt.fail(150));
   await expect.poll(() => prepared.length).toBe(2);
   await expect.poll(() => streamed.length).toBeGreaterThan(0);
   await expect(viz).toHaveAttribute("data-mode", "playing");
   await expect(page.getByTestId("playback-error")).toHaveCount(0);
+  expect(await page.evaluate(() => (window as any).__yt.loaded.length)).toBe(1);
 
   // Pause drives the audio element, not the embed.
   await page.getByRole("button", { name: "Pause" }).first().click();

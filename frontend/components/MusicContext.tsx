@@ -155,6 +155,8 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
   const embedPlayerRef = useRef<YTPlayer | null>(null);
   const directRef = useRef<DirectAudioPlayer | null>(null);
   const directActiveRef = useRef(false);
+  // Why the direct stream failed, if it did; shown if the YouTube player can't play it either.
+  const directFailureRef = useRef<string | null>(null);
   const currentVideoIdRef = useRef<string | null>(null);
   const audioSettingsRef = useRef({ volume: 65, rate: 1 });
   const getDirect = () => {
@@ -167,13 +169,17 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
     return directRef.current;
   };
   const [playerFacade] = useState<YTPlayer>(() => ({
-    loadVideoById: (videoId: string, startSeconds?: number) => {
-      if (directActiveRef.current) {
-        directRef.current?.stop();
-        directActiveRef.current = false;
-      }
+    // Every song streams directly first (like Noir); YouTube's player is the backup.
+    loadVideoById: (videoId: string) => {
       currentVideoIdRef.current = videoId;
-      embedPlayerRef.current?.loadVideoById(videoId, startSeconds);
+      directFailureRef.current = null;
+      try {
+        embedPlayerRef.current?.stopVideo();
+      } catch {
+        // ignore
+      }
+      directActiveRef.current = true;
+      void getDirect().load(videoId, audioSettingsRef.current.volume, audioSettingsRef.current.rate);
     },
     playVideo: () => (directActiveRef.current ? directRef.current?.play() : embedPlayerRef.current?.playVideo()),
     pauseVideo: () => (directActiveRef.current ? directRef.current?.pause() : embedPlayerRef.current?.pauseVideo()),
@@ -201,6 +207,10 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
       embedPlayerRef.current?.destroy();
     },
   }));
+  useEffect(() => {
+    // Controls drive the facade, which works before (or without) the YouTube player.
+    ytPlayerRef.current = playerFacade;
+  }, [playerFacade]);
   const pendingVideoRef = useRef<string | null>(null);
 
   const [queue, setQueue] = useState<MusicTrack[]>(SYNTH_AS_TRACKS);
@@ -418,29 +428,29 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
     };
     const onError = (e: Event) => {
       const code = (e as CustomEvent<number>).detail;
-      const videoId = currentVideoIdRef.current;
-      if ((code === 101 || code === 150 || code === 5) && videoId && !directActiveRef.current) {
-        // The uploader blocks embedding: play the song's audio stream directly instead.
-        try {
-          embedPlayerRef.current?.stopVideo();
-        } catch {
-          // ignore
-        }
-        directActiveRef.current = true;
-        setPlaybackError(null);
-        setPlaybackState("loading");
-        setIsPlaying(true);
-        void getDirect().load(videoId, audioSettingsRef.current.volume, audioSettingsRef.current.rate);
-        return;
-      }
-      setPlaybackError(youtubeErrorText(code));
+      setPlaybackError(directFailureRef.current || youtubeErrorText(code));
       setPlaybackState("error");
       setIsPlaying(false);
     };
     window.addEventListener("music-yt-state", onState);
     window.addEventListener("music-yt-error", onError);
     const onDirectError = (e: Event) => {
-      setPlaybackError((e as CustomEvent<string>).detail);
+      const message = (e as CustomEvent<string>).detail;
+      const videoId = currentVideoIdRef.current;
+      if (videoId && directActiveRef.current && directFailureRef.current === null) {
+        // The direct stream failed: try YouTube's own player before giving up.
+        directFailureRef.current = message;
+        directActiveRef.current = false;
+        directRef.current?.stop();
+        if (ytReadyRef.current && embedPlayerRef.current) {
+          embedPlayerRef.current.loadVideoById(videoId);
+          embedPlayerRef.current.setVolume(audioSettingsRef.current.volume);
+        } else {
+          pendingVideoRef.current = videoId;
+        }
+        return;
+      }
+      setPlaybackError(message);
       setPlaybackState("error");
       setIsPlaying(false);
     };
@@ -469,7 +479,7 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const id = window.setInterval(() => {
-      if (isPlaying && !isSynthMode && ytPlayerRef.current && ytReadyRef.current) {
+      if (isPlaying && !isSynthMode && ytPlayerRef.current) {
         try {
           const cur = ytPlayerRef.current.getCurrentTime() || 0;
           const dur = ytPlayerRef.current.getDuration() || 0;
@@ -491,18 +501,8 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
 
       if (track.video_id) {
         engineRef.current?.stop();
-        currentVideoIdRef.current = track.video_id;
-        if (directActiveRef.current) {
-          directRef.current?.stop();
-          directActiveRef.current = false;
-        }
-        if (ytReadyRef.current && ytPlayerRef.current) {
-          ytPlayerRef.current.loadVideoById(track.video_id);
-          ytPlayerRef.current.setPlaybackRate(playbackRate);
-          ytPlayerRef.current.setVolume(muted ? 0 : Math.round(volume * 100));
-        } else {
-          pendingVideoRef.current = track.video_id;
-        }
+        audioSettingsRef.current = { volume: muted ? 0 : Math.round(volume * 100), rate: playbackRate };
+        playerFacade.loadVideoById(track.video_id);
         setIsPlaying(true);
         // Not "playing" until YouTube says so: until then the deck shows the loading wave.
         setPlaybackState("loading");
@@ -525,7 +525,7 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
         setPlaybackError(null);
       }
     },
-    [muted, playbackRate, refreshLibrary, volume]
+    [muted, playbackRate, playerFacade, refreshLibrary, volume]
   );
 
   const playTrack = useCallback(
@@ -598,7 +598,7 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
         setIsPlaying(true);
         setPlaybackState("playing");
       }
-    } else if (ytPlayerRef.current && ytReadyRef.current) {
+    } else if (ytPlayerRef.current) {
       if (isPlaying) {
         ytPlayerRef.current.pauseVideo();
         setIsPlaying(false);
@@ -663,7 +663,7 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
 
   const prevTrack = useCallback(() => {
     if (queue.length === 0) return;
-    if (!isSynthMode && currentTime > 3 && ytPlayerRef.current && ytReadyRef.current) {
+    if (!isSynthMode && currentTime > 3 && ytPlayerRef.current) {
       ytPlayerRef.current.seekTo(0, true);
       setCurrentTime(0);
       return;
@@ -675,7 +675,7 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
 
   const seekTo = useCallback((seconds: number) => {
     setCurrentTime(seconds);
-    if (ytPlayerRef.current && ytReadyRef.current) {
+    if (ytPlayerRef.current) {
       ytPlayerRef.current.seekTo(seconds, true);
     }
   }, []);
@@ -693,7 +693,7 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
     setVolumeState(clamped);
     setMuted(clamped === 0);
     engineRef.current?.setVolume(clamped);
-    if (ytPlayerRef.current && ytReadyRef.current) {
+    if (ytPlayerRef.current) {
       ytPlayerRef.current.setVolume(Math.round(clamped * 100));
     }
   }, []);
@@ -703,7 +703,7 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
       const nextMuted = !prev;
       const eff = nextMuted ? 0 : volume;
       engineRef.current?.setVolume(eff);
-      if (ytPlayerRef.current && ytReadyRef.current) {
+      if (ytPlayerRef.current) {
         ytPlayerRef.current.setVolume(Math.round(eff * 100));
       }
       return nextMuted;
@@ -712,7 +712,7 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
 
   const setPlaybackRate = useCallback((rate: number) => {
     setPlaybackRateState(rate);
-    if (ytPlayerRef.current && ytReadyRef.current) {
+    if (ytPlayerRef.current) {
       ytPlayerRef.current.setPlaybackRate(rate);
     }
   }, []);

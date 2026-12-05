@@ -1,8 +1,8 @@
-"""Direct audio for songs whose uploader blocks YouTube's embedded player (errors 101/150).
+"""Direct audio for every YouTube Music song, the way Noir does it (yt-dlp + a JS runtime).
 
-The embedded player is still used first. Only when YouTube refuses to embed a song does the
-app ask for the song's audio stream (via yt-dlp, the way Limusic and similar clients do) and
-play it through a plain <audio> element, proxied through this local backend.
+The song's audio stream is resolved with yt-dlp and played through a plain <audio> element,
+proxied through this local backend. YouTube's embedded player is only a backup now, so songs
+whose uploader blocks embedding (errors 101/150) play too.
 
 yt-dlp needs a JavaScript runtime (deno, node >= 22 or bun) to unlock YouTube's streams. The
 first one found on this computer is used; COLLEGE_OS_JS_RUNTIME=<name>:<path> overrides it.
@@ -110,18 +110,60 @@ def _is_youtube_media_host(url: str) -> bool:
     )
 
 
-def resolve(video_id: str) -> dict:
-    """Best audio-only stream for a video: {url, headers, mime, duration}. Cached until expiry."""
-    now = time.time()
-    with _lock:
-        hit = _cache.get(video_id)
-        if hit and hit["expires"] - 60 > now:
-            return hit
+def audio_format(fallback: bool = False) -> str:
+    """Opus/webm first (Chromium plays it natively), m4a next. The retry swaps the order,
+    so it genuinely asks YouTube for something else. (Same idea as Noir, MIT.)"""
+    containers = ("m4a", "webm") if fallback else ("webm", "m4a")
+    return "/".join([f"bestaudio[ext={c}]" for c in containers] + ["bestaudio"])
 
+
+def _write_cookie_file(cookie: str) -> str:
+    """The signed-in YouTube Music cookie as a private Netscape cookies.txt for yt-dlp."""
+    import tempfile
+
+    fd, path = tempfile.mkstemp(prefix="cos-ytm-", suffix=".txt")
+    expires = int(time.time()) + 3600
+    lines = ["# Netscape HTTP Cookie File"]
+    for part in cookie.split(";"):
+        name, sep, value = part.strip().partition("=")
+        if sep and name:
+            lines.append(f".youtube.com\tTRUE\t/\tTRUE\t{expires}\t{name}\t{value}")
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        fh.write("\n".join(lines) + "\n")
     try:
-        import yt_dlp  # imported lazily: it's only needed for blocked songs
-    except ImportError as exc:  # pragma: no cover - packaging problem
-        raise StreamError("Direct playback isn't available in this build.") from exc
+        os.chmod(path, 0o600)
+    except OSError:
+        pass
+    return path
+
+
+def _signed_in_cookie() -> Optional[str]:
+    try:
+        from services import ytm_session
+
+        session = ytm_session._load()
+        return session.get("cookie") if session else None
+    except Exception:
+        return None
+
+
+def _friendly(exc: Exception) -> str:
+    msg = str(exc).lower()
+    if "unable to download" in msg or "unable to connect" in msg or "timed out" in msg:
+        return "Couldn't reach YouTube. Check your internet connection."
+    if "sign in to confirm your age" in msg or "age-restricted" in msg:
+        return "YouTube wants a sign-in to play this one (age-restricted). Sign in to YouTube Music in Settings."
+    if "not a bot" in msg:
+        return "YouTube asked for a sign-in check. Sign in to YouTube Music in Settings, or try again in a bit."
+    if "video unavailable" in msg or "private video" in msg or "has been removed" in msg:
+        return "This song is unavailable."
+    if not js_runtimes():
+        return "Couldn't unlock this song. Install Node.js 22+ or Deno, then try again."
+    return "Couldn't get this song's audio from YouTube."
+
+
+def _extract(video_id: str, fallback: bool, cookiefile: Optional[str]) -> dict:
+    import yt_dlp  # imported lazily: it's heavy and only needed when a song plays
 
     opts = {
         "quiet": True,
@@ -130,36 +172,65 @@ def resolve(video_id: str) -> dict:
         "skip_download": True,
         "noplaylist": True,
         "cachedir": False,
-        # Opus/webm plays everywhere Chromium does; m4a is the fallback.
-        "format": "bestaudio[ext=webm]/bestaudio[ext=m4a]/bestaudio",
+        "format": audio_format(fallback),
         "js_runtimes": js_runtimes() or {"deno": {}},
-        "socket_timeout": 15,
+        "socket_timeout": 18,
+        "retries": 2,
+        "extractor_retries": 2,
         "logger": _SilentLogger(),
     }
-    try:
-        with yt_dlp.YoutubeDL(opts) as ydl:
-            info = ydl.extract_info(f"https://www.youtube.com/watch?v={video_id}", download=False)
-    except Exception as exc:  # yt-dlp raises many types; keep the message short and generic
-        msg = str(exc).lower()
-        if "unable to download" in msg or "unable to connect" in msg or "timed out" in msg:
-            raise StreamError("Couldn't reach YouTube. Check your internet connection.") from exc
-        if "sign in to confirm your age" in msg or "age-restricted" in msg:
-            raise StreamError("YouTube wants a sign-in to play this one (age-restricted).") from exc
-        if "not a bot" in msg:
-            raise StreamError("YouTube asked for a sign-in check. Try again in a bit.") from exc
-        if "video unavailable" in msg or "private video" in msg or "has been removed" in msg:
-            raise StreamError("This song is unavailable.") from exc
-        if not js_runtimes():
-            raise StreamError(
-                "Couldn't unlock this song. Install Node.js 22+ or Deno, then try again."
-            ) from exc
-        raise StreamError("Couldn't get this song's audio from YouTube.") from exc
+    if cookiefile:
+        opts["cookiefile"] = cookiefile
+    with yt_dlp.YoutubeDL(opts) as ydl:
+        # The YouTube Music address, like Noir: songs resolve as music, not as videos.
+        return ydl.extract_info(f"https://music.youtube.com/watch?v={video_id}", download=False) or {}
 
-    url = info.get("url") if info else None
-    if not url and info and info.get("requested_formats"):
-        url = info["requested_formats"][0].get("url")
-    if not url or not _is_youtube_media_host(url):
-        raise StreamError("Couldn't get this song's audio from YouTube.")
+
+def resolve(video_id: str) -> dict:
+    """Best audio-only stream for a song: {url, headers, mime, duration}. Cached until expiry.
+
+    Tries anonymously, then with the other container, then (if signed in to YouTube Music
+    in the app) with that sign-in, which unlocks age-restricted and account-only songs."""
+    now = time.time()
+    with _lock:
+        hit = _cache.get(video_id)
+        if hit and hit["expires"] - 60 > now:
+            return hit
+
+    try:
+        import yt_dlp  # noqa: F401
+    except ImportError as exc:  # pragma: no cover - packaging problem
+        raise StreamError("Direct playback isn't available in this build.") from exc
+
+    attempts = [(False, False), (True, False)]
+    cookie = _signed_in_cookie()
+    if cookie:
+        attempts.append((False, True))
+    info: dict = {}
+    url = None
+    last_exc: Optional[Exception] = None
+    for fallback, use_cookie in attempts:
+        cookiefile = _write_cookie_file(cookie) if (use_cookie and cookie) else None
+        try:
+            info = _extract(video_id, fallback, cookiefile)
+            url = info.get("url")
+            if not url and info.get("requested_formats"):
+                url = info["requested_formats"][0].get("url")
+            if url and _is_youtube_media_host(url):
+                break
+            url = None
+        except Exception as exc:  # yt-dlp raises many types
+            last_exc = exc
+            if "unable to connect" in str(exc).lower():
+                break  # offline: no point trying again
+        finally:
+            if cookiefile:
+                try:
+                    os.remove(cookiefile)
+                except OSError:
+                    pass
+    if not url:
+        raise StreamError(_friendly(last_exc) if last_exc else "Couldn't get this song's audio from YouTube.")
 
     entry = {
         "url": url,
@@ -170,7 +241,6 @@ def resolve(video_id: str) -> dict:
     }
     with _lock:
         _cache[video_id] = entry
-        # Keep the cache small.
         if len(_cache) > 64:
             for k in sorted(_cache, key=lambda k: _cache[k]["expires"])[:16]:
                 _cache.pop(k, None)
