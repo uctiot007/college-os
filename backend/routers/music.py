@@ -3,7 +3,7 @@ from typing import List, Optional
 import time
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
-from fastapi.responses import StreamingResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -348,19 +348,24 @@ VIDEO_ID = Path(..., pattern=r"^[A-Za-z0-9_-]{11}$")
 
 @router.post("/stream/{video_id}/prepare")
 def prepare_stream(video_id: str = VIDEO_ID, alt: bool = Query(False)):
-    """Finds the song's audio stream and hands back a signed local URL for <audio>.
-    alt=true asks for a different format when the player couldn't open the first one."""
-    if alt:
-        with ytstream._lock:
-            ytstream._cache.pop(video_id + ":alt", None)
-    try:
-        entry = ytstream.resolve(video_id, alt)
-    except ytstream.StreamError as exc:
-        raise HTTPException(status_code=502, detail=str(exc))
+    """Finds the song's audio and hands back a signed local URL for <audio>.
+    alt=true is the backup for when the player couldn't open the streamed format: the whole
+    song is downloaded (any format) and played from a local file."""
     expires = int(time.time()) + STREAM_TICKET_SECONDS
     ticket = make_stream_ticket(video_id, expires)
+    try:
+        if alt:
+            path = ytstream.download(video_id)
+            return {
+                "url": f"/api/music/stream/{video_id}?e={expires}&t={ticket}&alt=1",
+                "mime": ytstream.mime_for(path),
+                "duration": 0,
+            }
+        entry = ytstream.resolve(video_id)
+    except ytstream.StreamError as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
     return {
-        "url": f"/api/music/stream/{video_id}?e={expires}&t={ticket}" + ("&alt=1" if alt else ""),
+        "url": f"/api/music/stream/{video_id}?e={expires}&t={ticket}",
         "mime": entry["mime"],
         "duration": entry["duration"],
     }
@@ -381,8 +386,14 @@ def prefetch_streams(payload: PrefetchPayload):
 
 @router.get("/stream/{video_id}")
 def stream_audio(request: Request, video_id: str = VIDEO_ID, alt: bool = Query(False)):
+    if alt:
+        # The downloaded song, served from disk with full seeking (Range) support.
+        path = ytstream._downloaded(video_id)
+        if not path:
+            raise HTTPException(status_code=404, detail="This song isn't downloaded.")
+        return FileResponse(path, media_type=ytstream.mime_for(path), headers={"Cache-Control": "no-store"})
     try:
-        upstream, entry = ytstream.open_stream(video_id, request.headers.get("range"), alt)
+        upstream, entry = ytstream.open_stream(video_id, request.headers.get("range"))
     except ytstream.StreamError as exc:
         raise HTTPException(status_code=502, detail=str(exc))
     headers = {"Accept-Ranges": "bytes", "Cache-Control": "no-store"}

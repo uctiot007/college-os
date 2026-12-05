@@ -45,7 +45,7 @@ def test_prepare_then_stream_with_ticket_and_range(client, monkeypatch):
     assert audio.status_code == 206
     assert audio.content == b"OggS-audio-bytes"
     assert audio.headers["content-range"].startswith("bytes 0-")
-    assert seen["headers"]["Range"] == "bytes=0-"
+    assert seen["headers"]["Range"] == f"bytes=0-{ytstream.CHUNK_BYTES - 1}"
 
 
 def test_stream_rejects_missing_forged_or_expired_tickets(client, monkeypatch):
@@ -136,23 +136,46 @@ def test_prefetch_resolves_upcoming_songs_once(client, monkeypatch):
 
 def test_m4a_is_asked_for_first_and_only_plain_files():
     assert ytstream.audio_format().startswith("bestaudio[ext=m4a][protocol=https]")
-    assert ytstream.audio_format(True).startswith("bestaudio[ext=webm][protocol=https]")
-    # HLS playlists and DASH fragments can't be opened by <audio> behind the proxy.
     choices = ytstream.audio_format().split("/")
     assert all("[protocol=https]" in c for c in choices[:-1])
+    assert ytstream.DOWNLOAD_FORMAT.startswith("bestaudio[ext=m4a]")
 
 
-def test_alt_prepare_asks_for_the_other_format_first(client, monkeypatch):
-    calls = []
+def test_open_ended_ranges_are_asked_for_in_pieces(monkeypatch):
+    seen = {}
 
-    def fake_extract(video_id, fallback, cookiefile):
-        calls.append(fallback)
-        return {"url": "https://rr1.googlevideo.com/videoplayback?expire=9999999999", "ext": "webm" if fallback else "m4a", "duration": 1}
+    def fake_get(url, headers=None, **kw):
+        seen["range"] = headers.get("Range")
+        return FakeUpstream()
 
-    ytstream._cache.clear()
-    monkeypatch.setattr(ytstream, "_extract", fake_extract)
-    monkeypatch.setattr(ytstream, "_signed_in_cookie", lambda: None)
-    assert client.post("/api/music/stream/ddddddddddd/prepare").json()["mime"] == "audio/mp4"
-    res = client.post("/api/music/stream/ddddddddddd/prepare?alt=true").json()
-    assert res["mime"] == "audio/webm" and res["url"].endswith("&alt=1")
-    assert calls == [False, True]
+    monkeypatch.setattr(ytstream, "resolve", _fake_resolve)
+    monkeypatch.setattr(ytstream.requests, "get", fake_get)
+    ytstream.open_stream("aaaaaaaaaaa", "bytes=100-")
+    assert seen["range"] == f"bytes=100-{100 + ytstream.CHUNK_BYTES - 1}"
+    ytstream.open_stream("aaaaaaaaaaa", "bytes=0-1")
+    assert seen["range"] == "bytes=0-1"
+
+
+def test_backup_downloads_the_song_and_serves_it_with_seeking(client, monkeypatch, tmp_path):
+    monkeypatch.setattr(ytstream, "_downloads_dir", lambda: tmp_path)
+
+    def fake_download(video_id):
+        p = tmp_path / f"{video_id}.m4a"
+        p.write_bytes(bytes(range(256)) * 40)
+        return p
+
+    monkeypatch.setattr(ytstream, "download", fake_download)
+    res = client.post("/api/music/stream/eeeeeeeeeee/prepare?alt=true").json()
+    assert res["mime"] == "audio/mp4" and res["url"].endswith("&alt=1")
+    client.headers.pop("x-college-os-token", None)
+    part = client.get(res["url"], headers={"Range": "bytes=10-19"})
+    assert part.status_code == 206
+    assert part.content == bytes(range(10, 20))
+    assert part.headers["content-type"].startswith("audio/mp4")
+
+
+def test_mime_types_cover_the_common_formats():
+    from pathlib import Path
+
+    for ext, mime in {"m4a": "audio/mp4", "webm": "audio/webm", "mp3": "audio/mpeg", "opus": "audio/ogg", "mp4": "video/mp4", "aac": "audio/aac", "ts": "video/mp2t"}.items():
+        assert ytstream.mime_for(Path(f"x.{ext}")) == mime
