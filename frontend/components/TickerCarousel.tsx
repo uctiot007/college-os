@@ -217,21 +217,8 @@ export function TickerCarousel({
       }}
       className="dot-matrix-surface flex h-full items-center gap-3 rounded-2xl px-3.5 py-2.5 overflow-hidden"
     >
-      <div className="hidden sm:flex shrink-0 flex-col justify-center border-r border-cos-fg/15 pr-3">
-        <div className="flex items-center gap-2">
-          <span className="relative flex h-3.5 w-3.5 items-center justify-center">
-            <span
-              className={`absolute inset-0 rounded-full border border-dashed border-cos-accent/80 ${
-                isPaused ? "" : "animate-[spin_6s_linear_infinite]"
-              }`}
-            />
-            <span className="h-1.5 w-1.5 rounded-full bg-cos-accent" />
-          </span>
-          <span className="font-dot text-xs tracking-widest text-cos-fg">LIVE</span>
-        </div>
-        <span className="font-mono-tech text-[10px] text-cos-muted">
-          {isPaused ? "PAUSED" : "ROTATING"}
-        </span>
+      <div className="hidden sm:flex shrink-0 items-center border-r border-cos-fg/15 pr-3">
+        <span className="font-dot text-xs tracking-widest text-cos-fg">TODAY</span>
       </div>
 
       <div
