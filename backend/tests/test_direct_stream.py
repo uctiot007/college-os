@@ -78,3 +78,30 @@ def test_only_youtube_media_hosts_are_proxied():
     assert ytstream._is_youtube_media_host("https://rr3---sn-abc.googlevideo.com/videoplayback?x=1")
     assert not ytstream._is_youtube_media_host("https://evil.example/googlevideo.com")
     assert not ytstream._is_youtube_media_host("http://rr3.googlevideo.com/videoplayback")
+
+
+def test_resolve_retries_with_other_format_then_with_sign_in(monkeypatch):
+    calls = []
+
+    def fake_extract(video_id, fallback, cookiefile):
+        calls.append((fallback, bool(cookiefile)))
+        if cookiefile:
+            assert "SAPISID" in open(cookiefile).read()
+            return {"url": "https://rr1.googlevideo.com/videoplayback?expire=9999999999", "ext": "webm", "duration": 200}
+        raise RuntimeError("ERROR: Sign in to confirm your age")
+
+    ytstream._cache.clear()
+    monkeypatch.setattr(ytstream, "_extract", fake_extract)
+    monkeypatch.setattr(ytstream, "_signed_in_cookie", lambda: "SAPISID=abc; HSID=x")
+    entry = ytstream.resolve("aaaaaaaaaaa")
+    assert calls == [(False, False), (True, False), (False, True)]
+    assert entry["mime"] == "audio/webm"
+
+    # Signed out: the age-restricted song explains what to do.
+    ytstream._cache.clear()
+    calls.clear()
+    monkeypatch.setattr(ytstream, "_signed_in_cookie", lambda: None)
+    import pytest
+    with pytest.raises(ytstream.StreamError, match="age-restricted"):
+        ytstream.resolve("bbbbbbbbbbb")
+    assert calls == [(False, False), (True, False)]
