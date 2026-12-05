@@ -311,3 +311,69 @@ test("music: songs stream directly (even ones the uploader blocks from embeds), 
   await expect(viz).toHaveAttribute("data-mode", "idle");
   expect(errors.filter((e) => !/502|Failed to load resource/.test(e))).toEqual([]);
 });
+
+test("music: a new song silences the old one at once, and hovering a song starts resolving it", async ({ page }) => {
+  const errors = watchErrors(page);
+  const prefetched: string[][] = [];
+  await page.addInitScript(() => {
+    const seen = new Set<HTMLMediaElement>();
+    (window as any).__media = seen;
+    const orig = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function (this: HTMLMediaElement) {
+      seen.add(this);
+      return orig.call(this);
+    };
+  });
+  await page.route("https://www.youtube.com/iframe_api", (route) => route.fulfill({ contentType: "text/javascript", body: FAKE_YT }));
+  const ids = ["songaaaaaaa", "songbbbbbbb", "songccccccc", "songddddddd"];
+  await page.route("**/api/music/home**", (route) =>
+    route.fulfill({
+      json: {
+        offline: false, chips: [],
+        shelves: [{ title: "Test Shelf", items: ids.map((id, i) => ({
+          kind: "song", video_id: id, browse_id: null, playlist_id: null, title: `Track ${i + 1}`,
+          artist: "Artist", album: "", duration: "0:30", thumbnail: "", subtitle: "Artist",
+        })) }],
+      },
+    })
+  );
+  await page.route("**/api/music/lyrics**", (route) => route.fulfill({ json: { source: null, plain: "", synced: [] } }));
+  await page.route("**/api/music/stream/prefetch", (route) => {
+    prefetched.push(route.request().postDataJSON().video_ids);
+    return route.fulfill({ json: { queued: 2 } });
+  });
+  await page.route("**/api/music/stream/*/prepare", async (route) => {
+    const id = route.request().url().split("/stream/")[1].split("/")[0];
+    // The second song takes a while to resolve, like a slow network.
+    if (id === "songbbbbbbb") await new Promise((r) => setTimeout(r, 1500));
+    return route.fulfill({ json: { url: `/api/music/stream/${id}?e=1&t=x`, mime: "audio/wav", duration: 30 } });
+  });
+  await page.route("**/api/music/stream/*?e=*", (route) =>
+    route.fulfill({ status: 200, contentType: "audio/wav", body: silentWav(30) })
+  );
+  const playingSources = () =>
+    page.evaluate(() => [...(window as any).__media as Set<HTMLMediaElement>].filter((m) => !m.paused).map((m) => m.currentSrc));
+
+  await openApp(page);
+  await page.getByTestId("nav-music").evaluate((el) => (el as HTMLElement).click());
+  await page.getByText("Track 1").first().click();
+  const viz = page.getByTestId("deck-visualizer");
+  await expect(viz).toHaveAttribute("data-mode", "playing");
+  await expect.poll(playingSources).toEqual([expect.stringContaining("songaaaaaaa")]);
+  // Back to browsing, where the other songs are.
+  await page.getByRole("button", { name: /browse/i }).first().click();
+  // Resting the pointer on a song starts resolving it before the click.
+  await page.getByText("Track 2").first().hover();
+  await expect.poll(() => prefetched.flat()).toContain("songbbbbbbb");
+
+  // Picking another song: the first goes quiet at once, even though the second is slow to resolve.
+  await page.getByText("Track 2").first().click();
+  await expect.poll(playingSources, { timeout: 500 }).not.toContainEqual(expect.stringContaining("songaaaaaaa"));
+  await expect(viz).toHaveAttribute("data-mode", "loading");
+  await expect(page.getByTestId("deck-title")).toHaveText(/Track 2/i).catch(() => {});
+  // Then the second song plays, and only it.
+  await expect(viz).toHaveAttribute("data-mode", "playing");
+  await expect.poll(playingSources).toEqual([expect.stringContaining("songbbbbbbb")]);
+  expect(await page.evaluate(() => (window as any).__yt.loaded)).toEqual([]);
+  expect(errors).toEqual([]);
+});

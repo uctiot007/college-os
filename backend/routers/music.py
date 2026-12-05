@@ -362,6 +362,19 @@ def prepare_stream(video_id: str = VIDEO_ID):
     }
 
 
+class PrefetchPayload(BaseModel):
+    video_ids: List[str] = Field(default_factory=list, max_length=5)
+
+
+@router.post("/stream/prefetch")
+def prefetch_streams(payload: PrefetchPayload):
+    import re
+
+    ids = [v for v in payload.video_ids if re.fullmatch(r"[A-Za-z0-9_-]{11}", v)]
+    ytstream.prefetch(ids)
+    return {"queued": len(ids)}
+
+
 @router.get("/stream/{video_id}")
 def stream_audio(request: Request, video_id: str = VIDEO_ID):
     try:

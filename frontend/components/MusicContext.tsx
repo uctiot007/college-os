@@ -159,6 +159,8 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
   const directFailureRef = useRef<string | null>(null);
   const currentVideoIdRef = useRef<string | null>(null);
   const audioSettingsRef = useRef({ volume: 65, rate: 1 });
+  const videoModeRef = useRef(false);
+  const pendingVideoRef = useRef<string | null>(null);
   const getDirect = () => {
     if (!directRef.current) {
       directRef.current = new DirectAudioPlayer(
@@ -170,16 +172,25 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
   };
   const [playerFacade] = useState<YTPlayer>(() => ({
     // Every song streams directly first (like Noir); YouTube's player is the backup.
-    loadVideoById: (videoId: string) => {
+    loadVideoById: (videoId: string, startSeconds?: number) => {
       currentVideoIdRef.current = videoId;
       directFailureRef.current = null;
+      pendingVideoRef.current = null;
+      if (videoModeRef.current && ytReadyRef.current && embedPlayerRef.current) {
+        // "YT VIDEO" is showing: the video player plays the song so there's a picture.
+        directRef.current?.stop();
+        directActiveRef.current = false;
+        embedPlayerRef.current.loadVideoById(videoId, startSeconds);
+        embedPlayerRef.current.setVolume(audioSettingsRef.current.volume);
+        return;
+      }
+      directActiveRef.current = true;
       try {
         embedPlayerRef.current?.stopVideo();
       } catch {
         // ignore
       }
-      directActiveRef.current = true;
-      void getDirect().load(videoId, audioSettingsRef.current.volume, audioSettingsRef.current.rate);
+      void getDirect().load(videoId, audioSettingsRef.current.volume, audioSettingsRef.current.rate, startSeconds);
     },
     playVideo: () => (directActiveRef.current ? directRef.current?.play() : embedPlayerRef.current?.playVideo()),
     pauseVideo: () => (directActiveRef.current ? directRef.current?.pause() : embedPlayerRef.current?.pauseVideo()),
@@ -211,7 +222,6 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
     // Controls drive the facade, which works before (or without) the YouTube player.
     ytPlayerRef.current = playerFacade;
   }, [playerFacade]);
-  const pendingVideoRef = useRef<string | null>(null);
 
   const [queue, setQueue] = useState<MusicTrack[]>(SYNTH_AS_TRACKS);
   const [queueIndex, setQueueIndex] = useState<number>(0);
@@ -318,10 +328,12 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
               }
             },
             onStateChange: (e) => {
-              if (!window.YT) return;
+              // While the direct stream is playing, the idle YouTube player has no say.
+              if (!window.YT || directActiveRef.current) return;
               window.dispatchEvent(new CustomEvent("music-yt-state", { detail: e.data }));
             },
             onError: (e) => {
+              if (directActiveRef.current) return;
               window.dispatchEvent(new CustomEvent("music-yt-error", { detail: e.data }));
             },
           },
@@ -361,16 +373,70 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
             }
           },
           onStateChange: (e) => {
-            if (!window.YT) return;
+            if (!window.YT || directActiveRef.current) return;
             window.dispatchEvent(new CustomEvent("music-yt-state", { detail: e.data }));
           },
           onError: (e) => {
+            if (directActiveRef.current) return;
             window.dispatchEvent(new CustomEvent("music-yt-error", { detail: e.data }));
           },
         },
       });
     };
   }, [muted, volume, playerFacade]);
+
+  // Switching between AUDIO DECK and YT VIDEO mid-song hands the song over at the same spot.
+  useEffect(() => {
+    videoModeRef.current = videoMode;
+    const id = currentVideoIdRef.current;
+    if (!id || !hasActiveSession || isSynthMode) return;
+    const wantsEmbed = videoMode && ytReadyRef.current && !!embedPlayerRef.current;
+    if (wantsEmbed === !directActiveRef.current) return;
+    const at = playerFacade.getCurrentTime();
+    if (wantsEmbed || directFailureRef.current === null) playerFacade.loadVideoById(id, at);
+    // Only on a mode switch; not when the song or session changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [videoMode]);
+
+  // Once a song is playing, resolve the next few in the background so Next starts at once.
+  useEffect(() => {
+    if (playbackState !== "playing") return;
+    const upcoming = queue
+      .slice(queueIndex + 1, queueIndex + 3)
+      .map((t) => t.video_id)
+      .filter((v): v is string => !!v);
+    if (upcoming.length) void api.prefetchMusicStreams(upcoming).catch(() => {});
+  }, [playbackState, queue, queueIndex]);
+
+  // Start resolving a song as soon as the pointer rests on it (or it gets keyboard focus),
+  // so by the click its audio is usually ready. Each song is asked for once a minute at most.
+  useEffect(() => {
+    const asked = new Map<string, number>();
+    let timer = 0;
+    let batch: string[] = [];
+    const flush = () => {
+      timer = 0;
+      const ids = batch.splice(0, 3);
+      if (ids.length) void api.prefetchMusicStreams(ids).catch(() => {});
+    };
+    const onHover = (e: Event) => {
+      const el = (e.target as Element | null)?.closest?.("[data-prefetch-id]");
+      const id = el?.getAttribute("data-prefetch-id");
+      if (!id || !/^[A-Za-z0-9_-]{11}$/.test(id)) return;
+      const now = Date.now();
+      if ((asked.get(id) || 0) > now - 60_000) return;
+      asked.set(id, now);
+      batch = [id, ...batch.filter((b) => b !== id)];
+      if (!timer) timer = window.setTimeout(flush, 120);
+    };
+    document.addEventListener("pointerover", onHover, { passive: true });
+    document.addEventListener("focusin", onHover);
+    return () => {
+      document.removeEventListener("pointerover", onHover);
+      document.removeEventListener("focusin", onHover);
+      if (timer) window.clearTimeout(timer);
+    };
+  }, []);
 
   // Visualiser loop: moves only while music is really playing, shows a travelling "loading" wave
   // while a track is starting, and is still otherwise. It writes to its own small store so the

@@ -686,6 +686,7 @@ export function MusicView() {
                     <button
                       key={`${track.video_id || track.title}-${idx}`}
                       type="button"
+                      data-prefetch-id={track.video_id || undefined}
                       onClick={() => playTrack(track, queue, true)}
                       className={`flex w-full items-center justify-between gap-3 rounded-xl border p-3 text-left transition ${
                         active
@@ -779,6 +780,7 @@ export function MusicView() {
                     <button
                       key={track.title}
                       type="button"
+                      data-prefetch-id={track.video_id || undefined}
                       onClick={() => playTrack(track, synthTracks, true)}
                       className={`flex w-full items-center justify-between gap-3 rounded-xl border p-3 text-left transition ${
                         active
@@ -1223,6 +1225,7 @@ export function MusicView() {
                       <button
                         key={`sc-s-${st.title}`}
                         type="button"
+                        data-prefetch-id={st.video_id || undefined}
                         onClick={() => playTrack(st, synthTracks, true)}
                         className="flex items-center gap-3 rounded-xl border border-cos-fg/12 bg-cos-bg/60 px-3 py-2.5 text-left transition hover:border-cos-accent/60"
                       >
@@ -1253,6 +1256,7 @@ export function MusicView() {
                           <button
                             key={`jbi-${item.video_id || item.title}-${idx}`}
                             type="button"
+                            data-prefetch-id={item.video_id || undefined}
                             onClick={() => playTrack(item, allLikedTracks, true)}
                             className="group flex items-center justify-between gap-3 rounded-xl border border-cos-fg/12 bg-cos-bg/55 px-3 py-2.5 text-left transition hover:border-cos-accent/60"
                           >
@@ -1320,6 +1324,7 @@ export function MusicView() {
                           <button
                             key={`${item.video_id || item.browse_id || item.title}-${idx}`}
                             type="button"
+                            data-prefetch-id={item.video_id || undefined}
                             onClick={() => handleItemClick(item)}
                             className="group flex flex-col justify-between gap-2 rounded-xl border border-cos-fg/12 bg-cos-bg/55 p-3.5 text-left transition hover:border-cos-accent/65 hover:bg-cos-surface"
                           >
@@ -1408,6 +1413,7 @@ export function MusicView() {
                     </div>
                     <button
                       type="button"
+                      data-prefetch-id={searchResults.top_result?.video_id || undefined}
                       onClick={() => handleItemClick(searchResults.top_result!)}
                       className="shrink-0 rounded-full bg-cos-accent px-4 py-2 font-mono-tech text-xs font-semibold text-cos-bg"
                     >
@@ -1431,6 +1437,7 @@ export function MusicView() {
                           >
                             <button
                               type="button"
+                              data-prefetch-id={item.video_id || undefined}
                               onClick={() => handleItemClick(item)}
                               className="flex flex-1 items-center gap-3 min-w-0 text-left"
                             >
@@ -1546,6 +1553,7 @@ export function MusicView() {
                     >
                       <button
                         type="button"
+                        data-prefetch-id={t.video_id || undefined}
                         onClick={() => playTrack(t, allLikedTracks, true)}
                         className="flex flex-1 items-center gap-3 min-w-0 text-left"
                       >
@@ -1654,6 +1662,7 @@ export function MusicView() {
                     <button
                       key={`${h.id}-${i}`}
                       type="button"
+                      data-prefetch-id={h.video_id || undefined}
                       onClick={() => playTrack(h, undefined, true)}
                       className="flex w-full items-center justify-between gap-3 rounded-xl border border-cos-fg/10 bg-cos-bg/55 p-2.5 text-left hover:border-cos-fg/30"
                     >

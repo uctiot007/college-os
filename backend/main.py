@@ -33,6 +33,9 @@ async def lifespan(app: FastAPI):
         apply_backend_settings(db)
     finally:
         db.close()
+    from services import ytstream
+
+    ytstream.warm_up()
     yield
 
 

@@ -105,3 +105,35 @@ def test_resolve_retries_with_other_format_then_with_sign_in(monkeypatch):
     with pytest.raises(ytstream.StreamError, match="age-restricted"):
         ytstream.resolve("bbbbbbbbbbb")
     assert calls == [(False, False), (True, False)]
+
+
+def test_prefetch_resolves_upcoming_songs_once(client, monkeypatch):
+    import threading
+
+    calls = []
+    gate = threading.Event()
+
+    def fake_extract(video_id, fallback, cookiefile):
+        calls.append(video_id)
+        gate.wait(2)
+        return {"url": "https://rr1.googlevideo.com/videoplayback?expire=9999999999", "ext": "m4a", "duration": 100}
+
+    ytstream._cache.clear()
+    monkeypatch.setattr(ytstream, "_extract", fake_extract)
+    monkeypatch.setattr(ytstream, "_signed_in_cookie", lambda: None)
+    res = client.post("/api/music/stream/prefetch", json={"video_ids": ["ccccccccccc", "bad id!"]})
+    assert res.json() == {"queued": 1}
+    # Pressing play while the prefetch is still running waits for it instead of resolving twice.
+    t = threading.Thread(target=lambda: ytstream.resolve("ccccccccccc"))
+    t.start()
+    import time as _t
+    _t.sleep(0.2)
+    gate.set()
+    t.join(5)
+    assert calls == ["ccccccccccc"]
+    assert ytstream._cache["ccccccccccc"]["mime"] == "audio/mp4"
+
+
+def test_m4a_is_asked_for_first():
+    assert ytstream.audio_format().startswith("bestaudio[ext=m4a]")
+    assert ytstream.audio_format(True).startswith("bestaudio[ext=webm]")
