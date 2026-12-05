@@ -176,18 +176,6 @@ export const SETTINGS: SettingDef[] = [
     maxLength: 40,
   },
   {
-    key: "overview.clockFormat",
-    title: "Clock Format",
-    description: "24-hour or 12-hour clock in the header.",
-    category: "Overview",
-    type: "enum",
-    default: "24h",
-    options: [
-      { value: "24h", label: "24-hour" },
-      { value: "12h", label: "12-hour" },
-    ],
-  },
-  {
     key: "music.lyricsPreview",
     title: "Lyrics Under the Disc",
     description: "Show the current and upcoming synced lyric lines under the rotating player.",

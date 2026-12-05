@@ -67,7 +67,6 @@ function CollegeOSShell() {
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [backendError, setBackendError] = useState<string | null>(null);
-  const [clock, setClock] = useState<string>("");
   const [clientToday, setClientToday] = useState<string>("2026-12-02");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsQuery, setSettingsQuery] = useState("");
@@ -76,7 +75,6 @@ function CollegeOSShell() {
   const { get: getSetting } = useSettings();
   const layout = getSetting<string>("overview.layout");
   const motionSetting = getSetting<"full" | "reduced" | "off">("workbench.motion");
-  const clockFormat = getSetting<string>("overview.clockFormat");
   const greetingName = getSetting<string>("overview.greetingName");
   const graphNodes = getSetting<string[]>("overview.graphNodes");
   const graphLabels = getSetting<"smart" | "all" | "hover">("overview.graphLabels");
@@ -172,24 +170,15 @@ function CollegeOSShell() {
   );
 
   useEffect(() => {
-    const update = () => {
-      setClock(
-        new Date().toLocaleTimeString("en-US", {
-          hour12: clockFormat === "12h",
-          hour: "2-digit",
-          minute: "2-digit",
-          second: "2-digit",
-        })
-      );
-      setClientToday(getLocalToday());
-    };
+    // Keep "today" right across midnight.
+    const update = () => setClientToday(getLocalToday());
     const initTimer = window.setTimeout(update, 0);
-    const t = window.setInterval(update, 1000);
+    const t = window.setInterval(update, 60_000);
     return () => {
       window.clearTimeout(initTimer);
       window.clearInterval(t);
     };
-  }, [clockFormat]);
+  }, []);
 
   // First run: no Google app configured yet → open setup once.
   const credentialsConfigured = dashboard?.auth.credentials_configured;
@@ -518,8 +507,6 @@ function CollegeOSShell() {
     );
   };
 
-  const pendingSoon = (dashboard?.assignments || []).filter((a) => !a.is_submitted && a.is_upcoming).length;
-
   return (
     <div className="dot-matrix-bg relative min-h-screen lg:h-screen lg:overflow-hidden text-cos-fg flex flex-col p-4 sm:p-6">
       {backendError && (
@@ -574,27 +561,13 @@ function CollegeOSShell() {
 
             <div className="flex min-h-0 flex-col gap-4 lg:col-span-5">
               <div className="flex items-center justify-between gap-3 pt-0.5">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2.5">
-                    <span className="font-dot text-sm tracking-[0.2em] text-cos-fg">COLLEGE-OS</span>
-                    <span className="hidden sm:inline font-mono-tech text-[11px] text-cos-muted">{clock || "--:--:--"}</span>
-                  </div>
-                  <p className="mt-0.5 truncate text-xs text-cos-muted" data-testid="greeting">{greeting}</p>
-                </div>
+                <p className="min-w-0 truncate font-dot text-base tracking-wide text-cos-fg" data-testid="greeting">{greeting}</p>
                 {headerControls}
               </div>
 
               {layout === "constellation" ? (
                 <>
                   <section className="dot-matrix-surface relative flex min-h-[300px] flex-1 flex-col overflow-hidden rounded-2xl">
-                    <div className="pointer-events-none absolute right-4 top-3 z-10 flex items-center font-mono-tech text-[10px] tracking-[0.18em] text-cos-muted">
-                      <span className="flex items-center gap-3">
-                        <span className="flex items-center gap-1.5">
-                          <span className="glyph-dot" data-hot="true" /> DUE SOON
-                        </span>
-                        <span>{pendingSoon} PENDING</span>
-                      </span>
-                    </div>
                     <div className="min-h-0 flex-1">
                       <Constellation
                         data={dashboard}
