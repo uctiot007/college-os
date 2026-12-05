@@ -63,7 +63,7 @@ page. "Open in Classroom" on an assignment opens that assignment directly.
 
 ## YouTube terms
 
-- Songs play as audio streams fetched with yt-dlp (the way Noir does), with YouTube's IFrame player
+- Songs play as audio streams fetched with yt-dlp (the way [Noir](#credits) does), with YouTube's IFrame player
   as the backup and for video mode. This is against YouTube's terms and can break whenever YouTube
   changes things; keep yt-dlp up to date (`pip install -U yt-dlp`). It needs Node.js 22+ or Deno.
 - Search, home, radio, Liked Music and your library playlists use YouTube Music's internal web API
@@ -120,3 +120,14 @@ cd ../desktop-tauri/src-tauri && cargo test                 # desktop shell
 machine it runs on, because the Python backend is compiled natively. CI builds macOS (Apple silicon
 and Intel), Windows (.msi and setup .exe) and Linux (AppImage and .deb) on tags `v*`. Installers do not bundle
 any Google client; each user adds their own in the app.
+
+## Credits
+
+- **[Noir](https://github.com/jfreddin/noir)** by jfreddin (MIT License, © 2026 Sung contributors).
+  College OS's music playback follows Noir's approach: resolve each song's audio with
+  [yt-dlp](https://github.com/yt-dlp/yt-dlp) and a JavaScript runtime instead of YouTube's embedded
+  player, ask for the YouTube Music address of the song, retry with the other audio container when a
+  stream fails, use the signed-in YouTube Music session when there is one, and download the whole
+  song as a backup when it can't be streamed. The format-selection logic in
+  `backend/services/ytstream.py` is adapted from Noir's `helper/catalog.py`.
+- **[yt-dlp](https://github.com/yt-dlp/yt-dlp)** (Unlicense) fetches the audio streams.

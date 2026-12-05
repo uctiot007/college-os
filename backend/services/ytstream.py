@@ -1,5 +1,8 @@
 """Direct audio for every YouTube Music song, the way Noir does it (yt-dlp + a JS runtime).
 
+Approach and format selection adapted from Noir (https://github.com/jfreddin/noir),
+MIT License, Copyright (c) 2026 Sung contributors.
+
 The song's audio stream is resolved with yt-dlp and played through a plain <audio> element,
 proxied through this local backend. YouTube's embedded player is only a backup now, so songs
 whose uploader blocks embedding (errors 101/150) play too.
