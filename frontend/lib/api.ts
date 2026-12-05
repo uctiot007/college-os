@@ -310,6 +310,11 @@ export const api = {
       `/api/music/stream/${encodeURIComponent(videoId)}/prepare`,
       { method: "POST" }
     ),
+  prefetchMusicStreams: (videoIds: string[]) =>
+    request<{ queued: number }>("/api/music/stream/prefetch", {
+      method: "POST",
+      body: JSON.stringify({ video_ids: videoIds.slice(0, 5) }),
+    }),
   /** Turns a backend path into a full URL (the dev UI runs on another port). */
   absoluteUrl: (path: string) => `${getApiBase()}${path}`,
   logMusicHistory: (track: MusicTrack, playedSeconds = 30) =>

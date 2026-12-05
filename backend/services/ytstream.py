@@ -111,10 +111,54 @@ def _is_youtube_media_host(url: str) -> bool:
 
 
 def audio_format(fallback: bool = False) -> str:
-    """Opus/webm first (Chromium plays it natively), m4a next. The retry swaps the order,
-    so it genuinely asks YouTube for something else. (Same idea as Noir, MIT.)"""
-    containers = ("m4a", "webm") if fallback else ("webm", "m4a")
+    """AAC/m4a first: every webview plays it (the Mac's WebKit is picky about webm), and it's
+    the format YouTube serves fastest. The retry swaps the order, so it genuinely asks YouTube
+    for something else. (Same idea as Noir, MIT.)"""
+    containers = ("webm", "m4a") if fallback else ("m4a", "webm")
     return "/".join([f"bestaudio[ext={c}]" for c in containers] + ["bestaudio"])
+
+
+def _cache_dir() -> Path:
+    base = os.environ.get("COLLEGE_OS_DATA_DIR") or str(Path.home() / ".college-os")
+    path = Path(base).expanduser() / "yt-dlp-cache"
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+_inflight: dict[str, threading.Event] = {}
+# Background resolves (hover, upcoming songs) run a few at a time, never a flood.
+_prefetch_slots = threading.BoundedSemaphore(3)
+
+
+def warm_up() -> None:
+    """Load yt-dlp and find the JS runtime in the background at launch, so the first song
+    doesn't pay for it."""
+
+    def run():
+        try:
+            import yt_dlp  # noqa: F401
+
+            js_runtimes()
+        except Exception:
+            pass
+
+    threading.Thread(target=run, name="ytstream-warmup", daemon=True).start()
+
+
+def prefetch(video_ids) -> None:
+    """Resolve upcoming songs in the background so pressing Next starts at once."""
+
+    def run(ids):
+        for vid in ids:
+            with _prefetch_slots:
+                try:
+                    resolve(vid)
+                except Exception:
+                    pass
+
+    ids = [v for v in video_ids if v not in _cache][:3]
+    if ids:
+        threading.Thread(target=run, args=(ids,), name="ytstream-prefetch", daemon=True).start()
 
 
 def _write_cookie_file(cookie: str) -> str:
@@ -171,7 +215,8 @@ def _extract(video_id: str, fallback: bool, cookiefile: Optional[str]) -> dict:
         "noprogress": True,
         "skip_download": True,
         "noplaylist": True,
-        "cachedir": False,
+        # Caching YouTube's player script and its solved challenges saves seconds per song.
+        "cachedir": str(_cache_dir()),
         "format": audio_format(fallback),
         "js_runtimes": js_runtimes() or {"deno": {}},
         "socket_timeout": 18,
@@ -197,6 +242,28 @@ def resolve(video_id: str) -> dict:
         if hit and hit["expires"] - 60 > now:
             return hit
 
+    # If the same song is already being resolved (say, by a prefetch), wait for that instead.
+    with _lock:
+        waiting = _inflight.get(video_id)
+        if waiting is None:
+            _inflight[video_id] = threading.Event()
+    if waiting is not None:
+        waiting.wait(timeout=45)
+        with _lock:
+            hit = _cache.get(video_id)
+        if hit:
+            return hit
+        return resolve(video_id)
+    try:
+        return _resolve_now(video_id, now)
+    finally:
+        with _lock:
+            done = _inflight.pop(video_id, None)
+        if done:
+            done.set()
+
+
+def _resolve_now(video_id: str, now: float) -> dict:
     try:
         import yt_dlp  # noqa: F401
     except ImportError as exc:  # pragma: no cover - packaging problem
