@@ -19,6 +19,11 @@ export interface CalendarEvent {
   category: "lecture" | "exam" | "deadline" | "personal" | string;
   location?: string | null;
   description?: string | null;
+  /** Timetable: repeats on this weekday every week (until repeat_until, if set). */
+  repeat_weekly?: boolean;
+  repeat_until?: string | null;
+  /** For a weekly event shown on a later week: the date of the first one. */
+  series_date?: string | null;
   created_at: string;
 }
 
@@ -32,6 +37,8 @@ export interface ReminderItem {
   source: "manual" | "gmail" | string;
   source_ref?: string | null;
   notes?: string | null;
+  /** Comes back every week on the same day and time. */
+  repeat_weekly?: boolean;
   created_at: string;
 }
 

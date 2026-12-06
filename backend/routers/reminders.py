@@ -4,7 +4,10 @@ from sqlalchemy.orm import Session
 
 from database import get_db
 from models import Event, Reminder
+from datetime import date as Date
+
 from schemas import EventOut, ReminderCreate, ReminderOut, ReminderUpdate
+from services.recurrence import next_weekly_date, roll_reminders
 
 router = APIRouter(prefix="/api/reminders", tags=["reminders"])
 
@@ -14,6 +17,7 @@ def list_reminders(
     date: Optional[str] = Query(None),
     db: Session = Depends(get_db),
 ):
+    roll_reminders(db, Date.today())
     query = db.query(Reminder)
     if date:
         query = query.filter(Reminder.date == date)
@@ -35,8 +39,13 @@ def update_reminder(reminder_id: int, payload: ReminderUpdate, db: Session = Dep
     if not reminder:
         raise HTTPException(status_code=404, detail="Reminder not found")
 
-    for field, val in payload.model_dump(exclude_unset=True).items():
+    changes = payload.model_dump(exclude_unset=True)
+    for field, val in changes.items():
         setattr(reminder, field, val)
+    if reminder.repeat_weekly and changes.get("completed"):
+        # Done for this week: it comes back on the same day and time next week.
+        reminder.date = next_weekly_date(reminder.date, Date.today(), after_today=True, skip_current=True)
+        reminder.completed = False
 
     db.commit()
     db.refresh(reminder)

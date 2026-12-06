@@ -1,3 +1,5 @@
+from calendar import monthrange
+from datetime import date as Date
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
@@ -5,6 +7,7 @@ from sqlalchemy.orm import Session
 from database import get_db
 from models import Event
 from schemas import EventCreate, EventOut, EventUpdate
+from services.recurrence import expand_events
 
 router = APIRouter(prefix="/api/events", tags=["events"])
 
@@ -15,12 +18,19 @@ def list_events(
     month: Optional[str] = Query(None),
     db: Session = Depends(get_db),
 ):
-    query = db.query(Event)
-    if date:
-        query = query.filter(Event.date == date)
-    elif month:
-        query = query.filter(Event.date.startswith(month))
-    return query.order_by(Event.date.asc(), Event.time.asc()).all()
+    today = Date.today()
+    start = end = None
+    try:
+        if date:
+            start = end = Date.fromisoformat(date)
+        elif month:
+            y, m = (int(x) for x in month.split("-")[:2])
+            start, end = Date(y, m, 1), Date(y, m, monthrange(y, m)[1])
+    except ValueError:
+        raise HTTPException(status_code=422, detail="Bad date or month")
+    events = db.query(Event).order_by(Event.date.asc(), Event.time.asc()).all()
+    # Weekly (timetable) events show up on every week in the range.
+    return expand_events(events, today, start, end)
 
 
 @router.post("", response_model=EventOut, status_code=201)

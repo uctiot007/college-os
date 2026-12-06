@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { ChevronLeft, ChevronRight, Clock, MapPin, Plus, Trash2, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Clock, MapPin, Plus, Repeat, Trash2, X } from "lucide-react";
 import type { AssignmentItem, CalendarEvent, ReminderItem } from "@/lib/types";
 import { WeekTimeGrid } from "./WeekTimeGrid";
 
@@ -16,6 +16,7 @@ interface CalendarWidgetProps {
 }
 
 const WEEKDAYS = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
+const WEEKDAY_LONG = ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"];
 
 function toDateKey(d: Date): string {
   const y = d.getFullYear();
@@ -61,6 +62,9 @@ export function CalendarWidget({
   const [time, setTime] = useState("10:00");
   const [category, setCategory] = useState<CalendarEvent["category"]>("lecture");
   const [location, setLocation] = useState("");
+  const [endTime, setEndTime] = useState("");
+  const [weekly, setWeekly] = useState(false);
+  const [until, setUntil] = useState("");
   const [saving, setSaving] = useState(false);
 
   const itemsByDate = useMemo(() => {
@@ -168,11 +172,17 @@ export function CalendarWidget({
         title: title.trim(),
         date: selectedDate,
         time: time || null,
+        end_time: endTime || null,
         category,
         location: location.trim() || null,
+        repeat_weekly: weekly,
+        repeat_until: weekly && until ? until : null,
       });
       setTitle("");
       setLocation("");
+      setEndTime("");
+      setWeekly(false);
+      setUntil("");
       setShowAddForm(false);
     } finally {
       setSaving(false);
@@ -380,11 +390,20 @@ export function CalendarWidget({
                 placeholder="Event title (e.g. CS201 Quiz)"
                 className="w-full rounded-lg border border-cos-fg/15 bg-cos-bg px-2.5 py-1.5 text-xs text-cos-fg placeholder-cos-muted outline-none focus:border-cos-accent"
               />
-              <div className="grid grid-cols-2 gap-1.5">
+              <div className="grid grid-cols-3 gap-1.5">
                 <input
                   type="time"
                   value={time}
                   onChange={(e) => setTime(e.target.value)}
+                  aria-label="Start time"
+                  className="rounded-lg border border-cos-fg/15 bg-cos-bg px-2 py-1 font-mono-tech text-[11px] text-cos-fg outline-none focus:border-cos-accent"
+                />
+                <input
+                  type="time"
+                  value={endTime}
+                  onChange={(e) => setEndTime(e.target.value)}
+                  aria-label="End time"
+                  title="End time (optional)"
                   className="rounded-lg border border-cos-fg/15 bg-cos-bg px-2 py-1 font-mono-tech text-[11px] text-cos-fg outline-none focus:border-cos-accent"
                 />
                 <select
@@ -397,6 +416,32 @@ export function CalendarWidget({
                   <option value="deadline">deadline</option>
                   <option value="personal">personal</option>
                 </select>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 font-mono-tech text-[11px] text-cos-fg">
+                <label className="flex cursor-pointer items-center gap-1.5">
+                  <input
+                    type="checkbox"
+                    checked={weekly}
+                    onChange={(e) => setWeekly(e.target.checked)}
+                    data-testid="event-repeat-weekly"
+                    className="accent-[var(--cos-accent)]"
+                  />
+                  <Repeat className="h-3 w-3" />
+                  REPEAT EVERY {WEEKDAY_LONG[new Date(`${selectedDate}T00:00:00`).getDay()]}
+                </label>
+                {weekly && (
+                  <label className="flex items-center gap-1 text-cos-muted">
+                    UNTIL
+                    <input
+                      type="date"
+                      value={until}
+                      min={selectedDate}
+                      onChange={(e) => setUntil(e.target.value)}
+                      aria-label="Repeat until (optional)"
+                      className="rounded-lg border border-cos-fg/15 bg-cos-bg px-1.5 py-0.5 text-[11px] text-cos-fg outline-none focus:border-cos-accent"
+                    />
+                  </label>
+                )}
               </div>
               <div className="flex gap-1.5">
                 <input
@@ -457,6 +502,12 @@ export function CalendarWidget({
                       {ev.time && (
                         <span className="flex items-center gap-0.5 text-cos-fg/75">
                           • <Clock className="h-2.5 w-2.5" /> {ev.time}
+                          {ev.end_time ? `–${ev.end_time}` : ""}
+                        </span>
+                      )}
+                      {ev.repeat_weekly && (
+                        <span className="flex items-center gap-0.5 text-cos-accent" title="Repeats every week">
+                          • <Repeat className="h-2.5 w-2.5" /> WEEKLY
                         </span>
                       )}
                     </div>
@@ -472,7 +523,8 @@ export function CalendarWidget({
                   <button
                     type="button"
                     onClick={() => onDeleteEvent(ev.id)}
-                    aria-label="Delete event"
+                    aria-label={ev.repeat_weekly ? "Delete this weekly event (every week)" : "Delete event"}
+                    title={ev.repeat_weekly ? "Deletes it from every week" : undefined}
                     className="opacity-0 group-hover:opacity-100 rounded p-1 text-cos-muted transition hover:bg-cos-fg/10 hover:text-cos-accent"
                   >
                     <Trash2 className="h-3 w-3" />
