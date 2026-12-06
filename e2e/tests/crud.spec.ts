@@ -210,3 +210,48 @@ test("music: local playlists create, pin and delete", async ({ page }) => {
   expect(after.playlists.length).toBe(before.playlists.length);
   expect(errors).toEqual([]);
 });
+
+test("timetable: a weekly class shows up every week, and a weekly reminder comes back after it's ticked", async ({ page }) => {
+  const errors = watchErrors(page);
+  const today = todayKey();
+  await openApp(page);
+  const cal = page.getByRole("region", { name: "Calendar Workspace" }).or(page.getByLabel("Calendar Workspace"));
+
+  await cal.getByRole("button", { name: "+ Add Event" }).click();
+  await cal.getByPlaceholder("Event title (e.g. CS201 Quiz)").fill("Weekly Physics");
+  await cal.getByLabel("Start time").fill("09:00");
+  await cal.getByLabel("End time").fill("10:30");
+  await cal.getByTestId("event-repeat-weekly").check();
+  await cal.getByRole("button", { name: "Save" }).click();
+  await expect(cal.getByText("Weekly Physics")).toBeVisible();
+  await expect(cal.getByText("WEEKLY").first()).toBeVisible();
+
+  // Week view, one week on: the class is there again at the same time.
+  await cal.getByRole("button", { name: "week", exact: true }).click();
+  await cal.getByRole("button", { name: "Next" }).click();
+  await expect(cal.locator('[title="09:00 Weekly Physics"]')).toBeVisible();
+  const d = new Date(`${today}T00:00:00`);
+  d.setDate(d.getDate() + 14);
+  const in2 = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const later = await (await page.request.get(`${BASE}/api/events?date=${in2}`, { headers: H })).json();
+  expect(later.map((e: { title: string }) => e.title)).toContain("Weekly Physics");
+
+  // A weekly reminder: ticking it off moves it to next week instead of crossing it out.
+  await clickCard(page, "reminders");
+  await page.getByPlaceholder("New reminder...").fill("Lab log");
+  await page.getByTestId("reminder-repeat-weekly").check();
+  await page.getByRole("button", { name: "ADD REMINDER" }).click();
+  const row = page.getByText("Lab log").locator("xpath=ancestor::div[contains(@class,'group') or contains(@class,'rounded')][1]");
+  await expect(row.getByText("WEEKLY")).toBeVisible();
+  const rems = await (await page.request.get(`${BASE}/api/reminders`, { headers: H })).json();
+  const lab = rems.find((r: { title: string }) => r.title === "Lab log");
+  const done = await (await page.request.patch(`${BASE}/api/reminders/${lab.id}`, { headers: H, data: { completed: true } })).json();
+  expect(done.completed).toBe(false);
+  expect(done.date > today).toBe(true);
+
+  const evs = await (await page.request.get(`${BASE}/api/events`, { headers: H })).json();
+  const phys = evs.find((e: { title: string }) => e.title === "Weekly Physics");
+  await page.request.delete(`${BASE}/api/events/${phys.id}`, { headers: H });
+  await page.request.delete(`${BASE}/api/reminders/${lab.id}`, { headers: H });
+  expect(errors).toEqual([]);
+});

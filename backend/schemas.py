@@ -11,6 +11,8 @@ class EventBase(BaseModel):
     category: str = "lecture"
     location: Optional[str] = None
     description: Optional[str] = None
+    repeat_weekly: bool = False
+    repeat_until: Optional[str] = Field(None, pattern=r"^\d{4}-\d{2}-\d{2}$")
 
 
 class EventCreate(EventBase):
@@ -25,11 +27,15 @@ class EventUpdate(BaseModel):
     category: Optional[str] = None
     location: Optional[str] = None
     description: Optional[str] = None
+    repeat_weekly: Optional[bool] = None
+    repeat_until: Optional[str] = Field(None, pattern=r"^\d{4}-\d{2}-\d{2}$")
 
 
 class EventOut(EventBase):
     id: int
     created_at: datetime
+    # For a weekly event shown on another week, the date of the first one in the series.
+    series_date: Optional[str] = None
     model_config = ConfigDict(from_attributes=True)
 
 
@@ -42,6 +48,7 @@ class ReminderBase(BaseModel):
     source: str = "manual"
     source_ref: Optional[str] = None
     notes: Optional[str] = None
+    repeat_weekly: bool = False
 
 
 class ReminderCreate(ReminderBase):
@@ -55,6 +62,7 @@ class ReminderUpdate(BaseModel):
     priority: Optional[str] = None
     completed: Optional[bool] = None
     notes: Optional[str] = None
+    repeat_weekly: Optional[bool] = None
 
 
 class ReminderOut(ReminderBase):

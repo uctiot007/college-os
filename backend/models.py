@@ -20,6 +20,9 @@ class Event(Base):
     category: Mapped[str] = mapped_column(String(40), default="lecture")  # lecture|exam|deadline|personal
     location: Mapped[Optional[str]] = mapped_column(String(160), nullable=True)
     description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    # Timetable: repeats every week on the same weekday, from `date` until `repeat_until`.
+    repeat_weekly: Mapped[bool] = mapped_column(Boolean, default=False)
+    repeat_until: Mapped[Optional[str]] = mapped_column(String(10), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
@@ -35,6 +38,8 @@ class Reminder(Base):
     source: Mapped[str] = mapped_column(String(30), default="manual")  # manual|gmail
     source_ref: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
     notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    # Comes back every week: ticking it off moves it to the same day and time next week.
+    repeat_weekly: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 

@@ -6,7 +6,8 @@ from sqlalchemy.orm import Session
 from database import get_db
 from models import CourseNote, Event, Hobby, Reminder
 from routers.hobbies import _serialize_hobby
-from schemas import CourseNoteOut, EventOut, ReminderOut
+from schemas import CourseNoteOut, ReminderOut
+from services.recurrence import expand_events, roll_reminders
 from services.google_auth import get_auth_status
 from services.google_sync import (
     expire_google_cache,
@@ -37,6 +38,7 @@ def get_dashboard(
 
     # Read local data after the (possibly slow) Google calls so the response reflects
     # any edit or delete made while the sync was running.
+    roll_reminders(db, date.today())
     events = db.query(Event).order_by(Event.date.asc(), Event.time.asc()).all()
     reminders = (
         db.query(Reminder)
@@ -60,7 +62,7 @@ def get_dashboard(
     return {
         "today": today_str,
         "auth": auth,
-        "events": [EventOut.model_validate(e).model_dump() for e in events],
+        "events": expand_events(events, date.today()),
         "reminders": [ReminderOut.model_validate(r).model_dump() for r in reminders],
         "today_reminders": today_reminders,
         "hobbies": [_serialize_hobby(h, db).model_dump() for h in hobbies],

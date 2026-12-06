@@ -25,6 +25,9 @@ API_TOKEN = resolve_api_token(DATA_DIR)
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
+    from services.recurrence import ensure_columns
+
+    ensure_columns(engine)
     db = SessionLocal()
     try:
         seed_initial_data(db)

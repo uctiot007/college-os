@@ -9,9 +9,12 @@ import {
   Link2,
   Plus,
   RefreshCw,
+  Repeat,
   Trash2,
 } from "lucide-react";
 import type { CollegeEmail, ReminderItem } from "@/lib/types";
+
+const WEEKDAY_LONG = ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"];
 
 interface RemindersViewProps {
   today: string;
@@ -50,6 +53,7 @@ export function RemindersView({
   const [date, setDate] = useState(today);
   const [time, setTime] = useState("18:00");
   const [priority, setPriority] = useState<"normal" | "urgent">("normal");
+  const [weekly, setWeekly] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   const flashToast = (msg: string) => {
@@ -69,9 +73,11 @@ export function RemindersView({
       source: "manual",
       source_ref: null,
       notes: null,
+      repeat_weekly: weekly,
     });
     setTitle("");
-    flashToast("Reminder added");
+    setWeekly(false);
+    flashToast(weekly ? "Weekly reminder added" : "Reminder added");
   };
 
   return (
@@ -113,6 +119,18 @@ export function RemindersView({
             <option value="normal">normal</option>
             <option value="urgent">urgent</option>
           </select>
+          <label className="sm:col-span-12 flex cursor-pointer items-center gap-1.5 font-mono-tech text-[11px] text-cos-fg">
+            <input
+              type="checkbox"
+              checked={weekly}
+              onChange={(e) => setWeekly(e.target.checked)}
+              data-testid="reminder-repeat-weekly"
+              className="accent-[var(--cos-accent)]"
+            />
+            <Repeat className="h-3 w-3" />
+            REPEAT EVERY {WEEKDAY_LONG[new Date(`${date}T00:00:00`).getDay()]}
+            {time ? ` AT ${time}` : ""}
+          </label>
           <button
             type="submit"
             className="sm:col-span-12 flex items-center justify-center gap-1.5 rounded-xl bg-cos-accent py-2 font-mono-tech text-xs font-semibold text-cos-bg transition hover:bg-cos-accent-hi"
@@ -157,6 +175,11 @@ export function RemindersView({
                   <div className="mt-0.5 flex flex-wrap items-center gap-2 font-mono-tech text-[10px] text-cos-muted">
                     <span>{rem.date === today ? "TODAY" : rem.date}</span>
                     {rem.time && <span>• {rem.time}</span>}
+                    {rem.repeat_weekly && (
+                      <span className="flex items-center gap-0.5 text-cos-accent" title="Comes back every week">
+                        • <Repeat className="h-2.5 w-2.5" /> WEEKLY
+                      </span>
+                    )}
                     <span className={rem.priority === "urgent" ? "text-cos-accent" : "text-cos-muted"}>
                       • {rem.priority.toUpperCase()}
                     </span>
